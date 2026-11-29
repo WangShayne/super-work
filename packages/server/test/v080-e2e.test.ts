@@ -1,3 +1,4 @@
+import corePkg from "../../core/package.json";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -285,7 +286,7 @@ describe("v0.8.0 End-to-End Capabilities (A.1 MCP + A.2 Webhooks/Cards + B.1 Bro
       expect(mcpOutLines).toHaveLength(5);
 
       const parsedInit = JSON.parse(mcpOutLines[0]!) as { result: { serverInfo: { version: string } } };
-      expect(parsedInit.result.serverInfo.version).toBe("1.8.3");
+      expect(parsedInit.result.serverInfo.version).toBe(corePkg.version);
       const parsedTools = JSON.parse(mcpOutLines[1]!) as { result: { tools: Array<{ name: string }> } };
       expect(parsedTools.result.tools).toHaveLength(27);
       const parsedClarify = JSON.parse(mcpOutLines[2]!) as {

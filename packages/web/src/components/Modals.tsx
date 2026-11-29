@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, ScanSearch, X } from "lucide-react";
 import { api } from "../api.ts";
 import { useI18n, type TranslationKey } from "../i18n.tsx";
-import type { AutonomyPreset, RepoAutoDetectResult } from "../types.ts";
+import type { AutonomyPreset, RepoAutoDetectResult, RepoConfig } from "../types.ts";
+import { PathPickerField } from "./repo/PathPickerField.tsx";
+import { RemoteRepoPanel } from "./repo/RemoteRepoPanel.tsx";
 import { AUTONOMY_PRESETS, normalizeAutonomyPreset } from "../utils/superAgent.ts";
 
 function useEscapeKey(open: boolean, onClose: () => void): void {
@@ -19,6 +21,7 @@ function useEscapeKey(open: boolean, onClose: () => void): void {
 interface AddRepoModalProps {
   open: boolean;
   onClose: () => void;
+  onImported: (repo: RepoConfig) => Promise<void>;
   onSubmit: (data: {
     name: string;
     rootPath: string;
@@ -31,8 +34,9 @@ interface AddRepoModalProps {
 const FIELD =
   "w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-zinc-100 focus:outline-none focus:border-indigo-500";
 
-export function AddRepoModal({ open, onClose, onSubmit }: AddRepoModalProps) {
+export function AddRepoModal({ open, onClose, onSubmit, onImported }: AddRepoModalProps) {
   const { t } = useI18n();
+  const [tab, setTab] = useState<"local" | "remote">("local");
   const [name, setName] = useState("");
   const [rootPath, setRootPath] = useState("");
   const [baseBranch, setBaseBranch] = useState("main");
@@ -64,8 +68,8 @@ export function AddRepoModal({ open, onClose, onSubmit }: AddRepoModalProps) {
 
   if (!open) return null;
 
-  const detect = async () => {
-    const path = rootPath.trim();
+  const detect = async (explicitPath?: string) => {
+    const path = (explicitPath ?? rootPath).trim();
     if (!path) return;
     const seq = ++detectSeq.current;
     lastDetectedPath.current = path;
@@ -78,6 +82,10 @@ export function AddRepoModal({ open, onClose, onSubmit }: AddRepoModalProps) {
       if (!touched.current.name) setName(res.name);
       if (!touched.current.baseBranch) setBaseBranch(res.baseBranch);
       setPreset(normalizeAutonomyPreset(res.autonomyPreset) ?? "smart");
+      if (res.gitMeta?.githubRepo) setGithubRepo(res.gitMeta.githubRepo);
+      if (res.gitMeta?.currentBranch && !touched.current.baseBranch) {
+        setBaseBranch(res.gitMeta.currentBranch);
+      }
     } catch (err) {
       if (seq !== detectSeq.current) return;
       setDetected(null);
@@ -123,31 +131,52 @@ export function AddRepoModal({ open, onClose, onSubmit }: AddRepoModalProps) {
           </button>
         </div>
 
+        <div role="tablist" className="grid grid-cols-2 gap-1.5 text-xs">
+          {(["local", "remote"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={tab === m}
+              onClick={() => setTab(m)}
+              className={`px-2 py-1.5 rounded-lg border font-medium transition ${
+                tab === m
+                  ? "border-indigo-500/50 bg-indigo-500/20 text-indigo-100"
+                  : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              {t(m === "local" ? "modal.repo.tabLocal" : "modal.repo.tabRemote")}
+            </button>
+          ))}
+        </div>
+
+        {tab === "remote" && <RemoteRepoPanel onClose={onClose} onImported={onImported} />}
+
+        {tab === "local" && (
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           <div>
             <label className="block text-zinc-400 mb-1">{t("modal.repo.path")}</label>
-            <div className="flex gap-2">
-              <input
-                required
-                value={rootPath}
-                onChange={(e) => setRootPath(e.target.value)}
-                onBlur={() => {
-                  const path = rootPath.trim();
-                  if (path && path !== lastDetectedPath.current) void detect();
-                }}
-                placeholder={t("modal.repo.pathPlaceholder")}
-                className={`${FIELD} font-mono`}
-              />
-              <button
-                type="button"
-                disabled={detecting || !rootPath.trim()}
-                onClick={() => void detect()}
-                className="shrink-0 inline-flex items-center gap-1.5 px-3 rounded-lg border border-indigo-500/35 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-200 disabled:opacity-40"
-              >
-                {detecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ScanSearch className="w-3.5 h-3.5" />}
-                {t("modal.repo.detect")}
-              </button>
-            </div>
+            <PathPickerField
+              value={rootPath}
+              onChange={setRootPath}
+              onPicked={(p) => void detect(p)}
+              onBlur={() => {
+                const path = rootPath.trim();
+                if (path && path !== lastDetectedPath.current) void detect();
+              }}
+              placeholder={t("modal.repo.pathPlaceholder")}
+              extraAction={
+                <button
+                  type="button"
+                  disabled={detecting || !rootPath.trim()}
+                  onClick={() => void detect()}
+                  className="shrink-0 inline-flex items-center gap-1.5 px-3 rounded-lg border border-indigo-500/35 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-200 disabled:opacity-40"
+                >
+                  {detecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ScanSearch className="w-3.5 h-3.5" />}
+                  {t("modal.repo.detect")}
+                </button>
+              }
+            />
             {detected && (
               <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-200 text-[11px]">
                 {detected.stackLabel} · {detected.verificationCommands.length} {t("modal.repo.detectChecks")}
@@ -233,6 +262,7 @@ export function AddRepoModal({ open, onClose, onSubmit }: AddRepoModalProps) {
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

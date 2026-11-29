@@ -1,3 +1,4 @@
+import { normalizeAutonomyPreset } from "../autonomy-preset.ts";
 import { buildRunDigestReport } from "../digest.ts";
 import {
   type PlannedMilestoneItem,
@@ -19,6 +20,7 @@ import type {
 } from "../types.ts";
 import { newId, nowIso } from "../utils.ts";
 import type { KernelCoordinatorContext } from "./context.ts";
+import { closePushedGithubIssuesOp, collectUnclosedIssueTicketsOnBranch } from "./github-issue-sync.ts";
 import { cancelTicketOp } from "./kernel-ticket-ops.ts";
 import { maybeVerifyAndReloadSelfHostMilestoneOp } from "./self-host-coordinator.ts";
 
@@ -35,6 +37,12 @@ export interface CreateMilestoneInput {
   maxBudgetUsdPerItem?: number;
   preferredRoute?: "auto" | RequirementRouteKind;
   integrationMode?: MilestoneIntegrationMode;
+  /** Internal (autonomous auto-release): commit message used if the milestone is auto-released. */
+  releaseCommitMessage?: string;
+  /** Internal (autonomous auto-release): delivered ticket titles appended to the release notes. */
+  releaseTicketTitles?: string[];
+  /** Internal: caller already holds the repo workspace lock (non-reentrant), so release must not re-acquire it. */
+  lockHeld?: boolean;
 }
 
 export interface ReleaseMilestoneOptions {
@@ -45,6 +53,14 @@ export interface ReleaseMilestoneOptions {
   releaseCommitMessage?: string;
   /** Optional GitHub Release (requires createTag + pushRemote). Default false. */
   createGithubRelease?: boolean;
+  /** Internal: caller already holds the repo workspace lock; skip re-acquiring it. */
+  lockHeld?: boolean;
+}
+
+interface AutoReleaseHints {
+  commitMessage?: string;
+  ticketTitles?: string[];
+  lockHeld?: boolean;
 }
 
 function requireMilestoneStore(ctx: KernelCoordinatorContext) {
@@ -272,7 +288,13 @@ export async function createMilestoneOp(
   };
   await store.save(milestone);
 
-  if (directRelease) return markMilestoneReady(ctx, milestone);
+  if (directRelease) {
+    return markMilestoneReady(ctx, milestone, {
+      commitMessage: input.releaseCommitMessage,
+      ticketTitles: input.releaseTicketTitles,
+      lockHeld: input.lockHeld,
+    });
+  }
 
   // Dispatch every item whose upstream dependencies are plain tickets/epics now (cross-wave
   // dependsOn gates Wave 1+). Items depending on a goal campaign are dispatched by sync.
@@ -339,9 +361,43 @@ async function collectMilestoneTickets(
   );
 }
 
+/** Create the `milestone_ready` inbox card once per milestone; `blockedReason` marks a failed autonomous release. */
+async function ensureMilestoneReadyInbox(
+  ctx: KernelCoordinatorContext,
+  ready: Milestone,
+  digestSummary: string,
+  blockedReason?: string,
+): Promise<void> {
+  const pending = await ctx.stateStore.listInboxItems({ repoId: ready.repoId, status: "pending" });
+  if (pending.some((i) => i.kind === "milestone_ready" && i.contextPayload?.milestoneId === ready.id)) return;
+  const ts = nowIso();
+  const inboxItem: InboxItem = {
+    id: newId("inb"),
+    repoId: ready.repoId,
+    ticketId: `milestone_${ready.id}`,
+    kind: "milestone_ready",
+    status: "pending",
+    title: `Milestone Ready: ${ready.name}${ready.targetVersion ? ` v${ready.targetVersion}` : ""}`,
+    summary: blockedReason
+      ? `${digestSummary}\n自动发布受阻 / Auto-release blocked: ${blockedReason}`
+      : digestSummary,
+    contextPayload: {
+      milestoneId: ready.id,
+      targetVersion: ready.targetVersion,
+      releaseNotesEn: ready.releaseNotesEn,
+      releaseNotesZh: ready.releaseNotesZh,
+      ...(blockedReason ? { autoReleaseBlockedReason: blockedReason } : {}),
+    },
+    createdAt: ts,
+  };
+  await ctx.stateStore.saveInboxItem(inboxItem);
+  ctx.emitEvent({ type: "inbox_created", item: inboxItem, timestamp: ts });
+}
+
 async function markMilestoneReady(
   ctx: KernelCoordinatorContext,
   milestone: Milestone,
+  autoRelease: AutoReleaseHints = {},
 ): Promise<Milestone> {
   const tickets = await collectMilestoneTickets(ctx, milestone);
   const stageRuns = (await Promise.all(tickets.map((t) => ctx.stateStore.listStageRuns(t.id)))).flat();
@@ -354,7 +410,15 @@ async function markMilestoneReady(
     stageRuns,
     flightEvents,
   });
-  const notes = synthesizeMilestoneReleaseNotes({ milestone, tickets, digest });
+  const synthesized = synthesizeMilestoneReleaseNotes({ milestone, tickets, digest });
+  const titles = (autoRelease.ticketTitles ?? []).filter(Boolean);
+  const notes = titles.length
+    ? {
+        ...synthesized,
+        releaseNotesEn: `${synthesized.releaseNotesEn}\n\n### Included delivered tickets\n${titles.map((t) => `- ${t}`).join("\n")}`,
+        releaseNotesZh: `${synthesized.releaseNotesZh}\n\n### 本次包含的已交付工单\n${titles.map((t) => `- ${t}`).join("\n")}`,
+      }
+    : synthesized;
   const ready = await persist(ctx, {
     ...milestone,
     ...notes,
@@ -368,28 +432,31 @@ async function markMilestoneReady(
     metadata: { milestoneId: ready.id, targetVersion: ready.targetVersion },
   });
 
-  const pending = await ctx.stateStore.listInboxItems({ repoId: ready.repoId, status: "pending" });
-  if (!pending.some((i) => i.kind === "milestone_ready" && i.contextPayload?.milestoneId === ready.id)) {
-    const ts = nowIso();
-    const inboxItem: InboxItem = {
-      id: newId("inb"),
-      repoId: ready.repoId,
-      ticketId: `milestone_${ready.id}`,
-      kind: "milestone_ready",
-      status: "pending",
-      title: `Milestone Ready: ${ready.name}${ready.targetVersion ? ` v${ready.targetVersion}` : ""}`,
-      summary: notes.digestSummary,
-      contextPayload: {
-        milestoneId: ready.id,
-        targetVersion: ready.targetVersion,
-        releaseNotesEn: ready.releaseNotesEn,
-        releaseNotesZh: ready.releaseNotesZh,
-      },
-      createdAt: ts,
-    };
-    await ctx.stateStore.saveInboxItem(inboxItem);
-    ctx.emitEvent({ type: "inbox_created", item: inboxItem, timestamp: ts });
+  // Autonomous repos (explicit preset only — never inferred) release without a human sign-off;
+  // any failure falls back to the normal inbox card so the user is only interrupted when blocked.
+  let blockedReason: string | undefined;
+  const repo = await ctx.stateStore.getRepo(ready.repoId);
+  if (normalizeAutonomyPreset(repo?.autonomyPreset) === "autonomous" && ready.targetVersion) {
+    try {
+      const state = await ctx.workspace.inspectAutoReleaseState?.(repo!.rootPath, repo!.baseBranch);
+      const hasOriginRemote = state ? state.hasOriginRemote : Boolean(repo?.githubRepo);
+      return await releaseMilestoneOp(ctx, ready.id, {
+        bumpVersion: true,
+        squashReleaseCommit: ready.integrationMode !== "milestone_branch",
+        createTag: true,
+        pushRemote: hasOriginRemote,
+        releaseCommitMessage: autoRelease.commitMessage,
+        lockHeld: autoRelease.lockHeld,
+      });
+    } catch (err) {
+      // A failure after the release was persisted (e.g. self-host reload) must not resurrect an inbox card.
+      const latest = await requireMilestoneStore(ctx).get(ready.id).catch(() => null);
+      if (latest?.status === "released") return latest;
+      blockedReason = err instanceof Error ? err.message : String(err);
+    }
   }
+
+  await ensureMilestoneReadyInbox(ctx, ready, notes.digestSummary, blockedReason);
   return ready;
 }
 
@@ -514,7 +581,9 @@ export async function releaseMilestoneOp(
   const preReleaseSha: string | undefined = ctx.workspace.getHeadCommitSha
     ? await ctx.workspace.getHeadCommitSha(repo.rootPath, repo.baseBranch).catch(() => undefined)
     : undefined;
-  const result = await ctx.runWithRepoWorkspaceLock(repo.id, () =>
+  // Collect BEFORE release: squashReleaseCommit rewrites local merge SHAs, breaking the ancestor check.
+  const issueCandidates = pushRemote ? await collectUnclosedIssueTicketsOnBranch(ctx, repo) : [];
+  const runRelease = () =>
     ctx.workspace.executeMilestoneRelease!({
       rootRepoPath: repo.rootPath,
       baseBranch: repo.baseBranch,
@@ -527,8 +596,8 @@ export async function releaseMilestoneOp(
       squashReleaseCommit: options.squashReleaseCommit === true,
       releaseCommitMessage: options.releaseCommitMessage?.trim() || undefined,
       createGithubRelease: options.createGithubRelease === true,
-    }),
-  );
+    });
+  const result = options.lockHeld ? await runRelease() : await ctx.runWithRepoWorkspaceLock(repo.id, runRelease);
 
   const released = await persist(ctx, {
     ...milestone,
@@ -550,6 +619,14 @@ export async function releaseMilestoneOp(
       githubReleaseUrl: result.githubReleaseUrl,
     },
   });
+
+  // Only a real remote push closes issues; a failure here must not undo the completed release.
+  if (result.pushed === true && issueCandidates.length > 0) {
+    await closePushedGithubIssuesOp(ctx, repo, issueCandidates, {
+      commitSha: result.commitSha,
+      tag: result.tag,
+    }).catch(() => []);
+  }
 
   const pending = await ctx.stateStore.listInboxItems({ repoId: released.repoId, status: "pending" });
   for (const inbox of pending) {

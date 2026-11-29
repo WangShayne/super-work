@@ -309,6 +309,22 @@ export interface WorkspaceProvider {
   getChangedFilesSince?(worktreePath: string, refOrSha: string): Promise<string[]>;
   revertPathsToCommit?(worktreePath: string, commitSha: string, paths: string[]): Promise<void>;
   getHeadCommitSha?(repoOrWorktreePath: string, rev?: string): Promise<string>;
+  /** `git merge-base --is-ancestor <ancestorSha> <descendantRef>`. */
+  isCommitAncestor?(rootRepoPath: string, ancestorSha: string, descendantRef: string): Promise<boolean>;
+  /** `git push origin <baseBranch>`; returns the pushed branch head SHA. */
+  pushBaseBranch?(rootRepoPath: string, baseBranch: string): Promise<{ commitSha: string }>;
+  /** Read-only probe used by autonomous auto-release; never mutates the repo and never throws on git failures. */
+  inspectAutoReleaseState?(
+    rootRepoPath: string,
+    baseBranch: string,
+  ): Promise<{
+    hasOriginRemote: boolean;
+    hasOriginBaseRef: boolean;
+    unpushedCommitCount: number;
+    divergedFromOrigin: boolean;
+    currentVersion?: string;
+    nextPatchVersion?: string;
+  }>;
   getTreeSha?(worktreePath: string, rev?: string): Promise<string>;
   captureWorktreeCheckpoint?(input: {
     worktreePath: string;

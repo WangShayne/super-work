@@ -82,6 +82,12 @@ import type {
   ModelConnectionTestResult,
   ModelDiscoveryResult,
   ModelProfilePatch,
+  RepoGitMeta,
+  RemoteGitAuth,
+  PickDirectoryResponse,
+  BrowseDirsResponse,
+  VerifyRemoteResponse,
+  CloneOrPullResponse,
 } from "./types.ts";
 
 export function getAuthToken(): string | undefined {
@@ -154,10 +160,37 @@ export const api = {
   }) => request<{ repo: RepoConfig }>("/api/repos", { method: "POST", body: JSON.stringify(payload) }),
 
   detectRepo: (rootPath: string) =>
-    request<{ detected: RepoAutoDetectResult }>("/api/repos/detect", {
+    request<{ detected: RepoAutoDetectResult; gitMeta?: RepoGitMeta }>("/api/repos/detect", {
       method: "POST",
       body: JSON.stringify({ rootPath }),
-    }).then((r) => r.detected),
+    }).then((r) => ({ ...r.detected, gitMeta: r.gitMeta })),
+
+  pickDirectory: () =>
+    request<PickDirectoryResponse>("/api/repos/pick-directory", { method: "POST", body: "{}" }),
+
+  browseDirs: (path?: string) =>
+    request<BrowseDirsResponse>(
+      `/api/repos/browse-dirs${path ? `?path=${encodeURIComponent(path)}` : ""}`,
+    ),
+
+  verifyRemote: (payload: { remoteUrl: string; auth: RemoteGitAuth }) =>
+    request<VerifyRemoteResponse>("/api/repos/verify-remote", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  cloneOrPull: (payload: {
+    remoteUrl: string;
+    auth: RemoteGitAuth;
+    targetDir: string;
+    branch?: string;
+    name?: string;
+    autonomyPreset?: AutonomyPreset;
+  }) =>
+    request<CloneOrPullResponse>("/api/repos/clone-or-pull", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 
   quickStartSetup: () =>
     request<PublicSetupStatus>("/api/setup/quick-start", { method: "POST", body: "{}" }),

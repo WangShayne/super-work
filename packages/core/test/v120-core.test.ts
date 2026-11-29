@@ -1,3 +1,4 @@
+import corePkg from "../package.json";
 import { describe, expect, it } from "bun:test";
 import {
   IMMUTABLE_REPO_PATHS,
@@ -233,7 +234,7 @@ describe("v1.2.0 Core Logic (Campaigns, MergeTrain, Immutable super-work.json, M
       { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
       stubHost,
     )) as McpJsonRpcResponse;
-    expect((initRes.result as { serverInfo: { version: string } }).serverInfo.version).toBe("1.8.3");
+    expect((initRes.result as { serverInfo: { version: string } }).serverInfo.version).toBe(corePkg.version);
 
     const cRes = (await handleMcpJsonRpcMessage(
       {

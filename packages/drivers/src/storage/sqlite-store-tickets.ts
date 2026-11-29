@@ -31,8 +31,8 @@ export function upsertRepo(db: Database, repo: RepoConfig): void {
         max_concurrent_workers, daily_budget_usd, daily_budget_override_usd, daily_budget_override_date,
         delivery_gate_policy, risk_threshold, sensitive_paths_json, blueprints_json,
         verification_strategy,
-        created_at, updated_at, implement_model_id, review_model_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        created_at, updated_at, implement_model_id, review_model_id, autonomy_preset
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         root_path = excluded.root_path,
@@ -67,6 +67,7 @@ export function upsertRepo(db: Database, repo: RepoConfig): void {
         verification_strategy = excluded.verification_strategy,
         implement_model_id = excluded.implement_model_id,
         review_model_id = excluded.review_model_id,
+        autonomy_preset = excluded.autonomy_preset,
         updated_at = excluded.updated_at`,
     )
     .run(
@@ -106,6 +107,7 @@ export function upsertRepo(db: Database, repo: RepoConfig): void {
       repo.updatedAt,
       repo.implementModelId ?? null,
       repo.reviewModelId ?? null,
+      repo.autonomyPreset ?? null,
     );
 }
 
@@ -214,8 +216,8 @@ export function saveTicket(db: Database, ticket: Ticket): void {
         epic_replan_count, epic_replan_history_json, pending_epic_replan_json,
         model_override, effort_override,
         inline_memory_json, handover_digest_json, cost_usd, priority, error_message, created_at, updated_at,
-        preferred_model_id, active_model_id
-      ) VALUES (?, ?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        preferred_model_id, active_model_id, github_issue_number, github_issue_closed_at
+      ) VALUES (?, ?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         title = excluded.title,
         description = excluded.description,
@@ -284,6 +286,8 @@ export function saveTicket(db: Database, ticket: Ticket): void {
         error_message = excluded.error_message,
         preferred_model_id = excluded.preferred_model_id,
         active_model_id = excluded.active_model_id,
+        github_issue_number = excluded.github_issue_number,
+        github_issue_closed_at = excluded.github_issue_closed_at,
         updated_at = excluded.updated_at`,
     )
     .run(
@@ -360,6 +364,8 @@ export function saveTicket(db: Database, ticket: Ticket): void {
       ticket.updatedAt,
       ticket.preferredModelId ?? null,
       ticket.activeModelId ?? null,
+      ticket.githubIssueNumber ?? null,
+      ticket.githubIssueClosedAt ?? null,
     );
 }
 

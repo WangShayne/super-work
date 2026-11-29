@@ -1,3 +1,4 @@
+import corePkg from "../../core/package.json";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -307,7 +308,7 @@ describe("v1.6.0 Wave 2 End-to-End (playbook hygiene, GitHub release guardrails,
         source: "human",
       });
       const info = (await (await fetch(`${baseUrl}/api/mcp`)).json()) as { version: string };
-      expect(info.version).toBe("1.8.3");
+      expect(info.version).toBe(corePkg.version);
       expect(MCP_TOOL_DEFINITIONS).toHaveLength(27);
 
       const rpc = async (method: string, params?: Record<string, unknown>) =>
@@ -325,7 +326,7 @@ describe("v1.6.0 Wave 2 End-to-End (playbook hygiene, GitHub release guardrails,
           };
         };
       expect((await rpc("initialize", { protocolVersion: "2025-03-26" })).result.serverInfo?.version).toBe(
-        "1.8.3",
+        corePkg.version,
       );
       const tools = (await rpc("tools/list")).result.tools ?? [];
       expect(tools).toHaveLength(27);

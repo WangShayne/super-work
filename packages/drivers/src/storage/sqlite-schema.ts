@@ -485,12 +485,16 @@ export function initializeSqliteSchema(db: Database): void {
   ensureColumn(db, existingRepoCols, "repos", "verification_strategy", "TEXT");
   ensureColumn(db, existingRepoCols, "repos", "blueprints_json", "TEXT");
   ensureColumn(db, existingRepoCols, "repos", "hooks_json", "TEXT");
+  // Explicit autonomy preset only (NULL for legacy rows): autonomous auto-release must never be inferred.
+  ensureColumn(db, existingRepoCols, "repos", "autonomy_preset", "TEXT");
 
   const ticketCols = db.query("PRAGMA table_info(tickets)").all() as Array<{ name: string }>;
   const existingCols = new Set(ticketCols.map((c) => c.name));
   ensureColumn(db, existingCols, "tickets", "preferred_engine", "TEXT");
   ensureColumn(db, existingCols, "tickets", "preferred_model_id", "TEXT");
   ensureColumn(db, existingCols, "tickets", "active_model_id", "TEXT");
+  ensureColumn(db, existingCols, "tickets", "github_issue_number", "INTEGER");
+  ensureColumn(db, existingCols, "tickets", "github_issue_closed_at", "TEXT");
   ensureColumn(db, existingCols, "tickets", "model_override", "TEXT");
   ensureColumn(db, existingCols, "tickets", "effort_override", "TEXT");
   ensureColumn(db, existingCols, "tickets", "worktree_cleaned_at", "TEXT");

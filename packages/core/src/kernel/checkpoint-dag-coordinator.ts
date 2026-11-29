@@ -312,6 +312,7 @@ export async function mutateDagNodeOp(
     "queued",
     "proposed",
     "needs_human",
+    "awaiting_plan_approval",
   ]);
   if (!editableStatuses.has(ticket.status) || ctx.activeTicketRuns.has(ticket.id)) {
     throw new Error(

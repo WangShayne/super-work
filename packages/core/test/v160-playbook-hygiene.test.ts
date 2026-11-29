@@ -1,3 +1,4 @@
+import corePkg from "../package.json";
 import { describe, expect, it } from "bun:test";
 import {
   MCP_TOOL_DEFINITIONS,
@@ -162,7 +163,7 @@ describe("v1.6.0 MCP surface", () => {
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } },
       host as never,
     )) as { result: { serverInfo: { version: string } } };
-    expect(init.result.serverInfo.version).toBe("1.8.3");
+    expect(init.result.serverInfo.version).toBe(corePkg.version);
 
     await handleMcpJsonRpcMessage(
       {

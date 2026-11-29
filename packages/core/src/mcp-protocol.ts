@@ -1,3 +1,5 @@
+import corePkg from "../package.json";
+
 export interface McpJsonRpcRequest {
   jsonrpc?: string;
   id?: string | number | null;
@@ -618,7 +620,7 @@ async function handleSingleMcpRequest(
             },
             serverInfo: {
               name: "super-work",
-              version: "1.8.3",
+              version: corePkg.version,
             },
           },
         };

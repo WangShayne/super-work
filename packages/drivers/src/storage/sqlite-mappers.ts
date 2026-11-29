@@ -54,7 +54,7 @@ import type {
   Trigger,
   WorkerEngineId,
 } from "@super-work/core";
-import { normalizeVerificationStrategy } from "@super-work/core";
+import { normalizeAutonomyPreset, normalizeVerificationStrategy } from "@super-work/core";
 
 export function mapRepoRow(r: Record<string, unknown>): RepoConfig {
   return {
@@ -127,6 +127,7 @@ export function mapRepoRow(r: Record<string, unknown>): RepoConfig {
     verificationStrategy: normalizeVerificationStrategy(r.verification_strategy),
     implementModelId: r.implement_model_id ? String(r.implement_model_id) : undefined,
     reviewModelId: r.review_model_id ? String(r.review_model_id) : undefined,
+    autonomyPreset: normalizeAutonomyPreset(r.autonomy_preset),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
   };
@@ -275,6 +276,8 @@ export function mapTicketRow(r: Record<string, unknown>): Ticket {
       : undefined,
     preferredModelId: r.preferred_model_id ? String(r.preferred_model_id) : undefined,
     activeModelId: r.active_model_id ? String(r.active_model_id) : undefined,
+    githubIssueNumber: r.github_issue_number != null ? Number(r.github_issue_number) : undefined,
+    githubIssueClosedAt: r.github_issue_closed_at ? String(r.github_issue_closed_at) : undefined,
     modelOverride: r.model_override ? String(r.model_override) : undefined,
     effortOverride: r.effort_override
       ? (String(r.effort_override) as Ticket["effortOverride"])

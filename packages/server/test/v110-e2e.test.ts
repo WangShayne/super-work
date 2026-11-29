@@ -1,3 +1,4 @@
+import corePkg from "../../core/package.json";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -250,7 +251,7 @@ describe("v1.1.0 End-to-End Capabilities (A.1 Probes + A.2 Chief & Batch Inbox +
       // 5. MCP (GET /api/mcp + 23 tools + tools/call ask_chief)
       const mcpInfoRes = await fetch(`${baseUrl}/api/mcp`);
       expect(mcpInfoRes.status).toBe(200);
-      expect(((await mcpInfoRes.json()) as { version: string }).version).toBe("1.8.3");
+      expect(((await mcpInfoRes.json()) as { version: string }).version).toBe(corePkg.version);
 
       const toolsListRes = await fetch(`${baseUrl}/api/mcp`, {
         method: "POST",

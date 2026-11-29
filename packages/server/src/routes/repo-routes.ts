@@ -26,11 +26,14 @@ import type {
   VerificationStrategy,
   WorkerEngineId,
 } from "@super-work/core";
+import { detectGitLocalMetadata } from "@super-work/drivers";
 import { type ServerRouteContext, normalizeHooksConfig } from "./context.ts";
+import { registerRepoImportRoutes } from "./repo-import-routes.ts";
 
 /**
- * SQLite repos 表尚无 autonomy_preset 列（drivers 不在本 ticket 范围内）；
- * preset 展开后的具体字段已持久化，读取时由 inferAutonomyPreset 无损还原。
+ * SQLite repos 表的 autonomy_preset 列仅存显式设置的预设（存量行为 NULL）；
+ * 对外展示时 NULL 由 inferAutonomyPreset 从已持久化的展开字段还原。
+ * 注意：自动发布只认显式列值，绝不使用此处的推断结果。
  */
 function withAutonomyPreset(repo: RepoConfig): RepoConfig {
   return { ...repo, autonomyPreset: inferAutonomyPreset(repo) };
@@ -62,8 +65,18 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
     if (!isDir) {
       return c.json({ error: `Directory does not exist: ${abs}` }, 400);
     }
-    return c.json({ detected: detectRepoDefaults(abs) });
+    const gitMeta = await detectGitLocalMetadata(abs);
+    return c.json({
+      detected: detectRepoDefaults(abs),
+      gitMeta: {
+        isGitRepo: gitMeta.isGitRepo,
+        currentBranch: gitMeta.currentBranch,
+        githubRepo: gitMeta.githubRepo,
+      },
+    });
   });
+
+  registerRepoImportRoutes(ctx);
 
   app.post("/api/repos", async (c) => {
     const body = (await c.req.json()) as Partial<RepoConfig>;
@@ -323,6 +336,10 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
       updatedAt: nowIso(),
     };
     await stateStore.upsertRepo(updated);
+    // Switching to autonomous may unlock already-delivered, unpushed work: sweep in the background (idempotent).
+    if (normalizeAutonomyPreset(updated.autonomyPreset) === "autonomous") {
+      void kernel.reconcileAutonomousReleases?.().catch(() => {});
+    }
     return c.json({ repo: withAutonomyPreset(updated) });
   });
 

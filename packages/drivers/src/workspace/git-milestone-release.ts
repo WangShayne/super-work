@@ -222,7 +222,14 @@ export async function executeMilestoneReleaseImpl(input: {
   }
 
   if (doPush) {
-    await must(["push", "origin", baseBranch], `Push ${baseBranch}`);
+    try {
+      await must(["push", "origin", baseBranch], `Push ${baseBranch}`);
+    } catch (err) {
+      // Branch push failed: nothing is published yet, so undo the local tag/bump/squash to keep a retry possible.
+      if (result.tag) await runGit(["tag", "-d", result.tag], rootRepoPath).catch(() => undefined);
+      await runGit(["reset", "--hard", preReleaseSha], rootRepoPath).catch(() => undefined);
+      throw err;
+    }
     if (result.tag) await must(["push", "origin", result.tag], `Push ${result.tag}`);
     result.pushed = true;
   }

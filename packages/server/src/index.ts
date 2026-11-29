@@ -220,6 +220,11 @@ export async function startDaemon(options?: {
   kernel.start();
   if (!isCanaryMode) {
     ghPoller.start();
+    // After a self-host hot reload the new daemon picks up work merged by its predecessor and releases it.
+    // Never in the canary probe subprocess: it must not push anything.
+    setTimeout(() => {
+      void kernel.reconcileAutonomousReleases().catch(() => {});
+    }, 2500).unref?.();
   }
 
   const server = Bun.serve({

@@ -74,7 +74,7 @@ export function planMilestoneWaves(planned: PlannedMilestoneItem[]): MilestoneIt
 const SOURCE_CHANGE_RE =
   /packages\/|\bsrc\/|\.tsx?\b|\b(feature|bug|bugfix|refactor|implement|fix)\b|修复|重构|新增功能|实现|button|header|modal|component|endpoint|route|按钮|组件|接口|页面/i;
 const HOUSEKEEPING_RE =
-  /git\s+push|push\s+(?:to\s+)?(?:origin|remote|main|tags?)|git\s+tag|annotated\s+tag|tag\s+v?\d|打\s*tag|添加.{0,8}tag|推送|整合|整理|合并.{0,8}提交|squash|bump\s+version|升级版本|版本号|release\s+v/i;
+  /git\s+push|push\s+(?:to\s+)?(?:origin|remote|main|tags?)|git\s+tag|annotated\s+tag|tag\s+v?\d|打\s*tag|添加.{0,8}tag|推送|整合|整理|合并.{0,8}提交|squash|bump\s+version|升级版本|版本号|release\s+v|consolidate|verify\s+version|release\s+notes?|create\s+version\s+tag|版本标签|发布说明|核对版本/i;
 
 /**
  * True when the requirement only asks for release housekeeping (squash/consolidate commits,

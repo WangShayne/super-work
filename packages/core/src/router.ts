@@ -428,6 +428,10 @@ export class EventIntakeRouter {
       repoId: repo.id,
       threadId: thread.id,
       sourceTriggerId: trigger.id,
+      githubIssueNumber:
+        trigger.source === "github_issue" && typeof trigger.payload.issueNumber === "number"
+          ? trigger.payload.issueNumber
+          : undefined,
       title: ticketTitle,
       description: ticketDesc,
       status: isObserve ? "proposed" : dependsOn.length > 0 ? "waiting_deps" : "queued",

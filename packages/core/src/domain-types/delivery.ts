@@ -29,7 +29,7 @@ export interface InboxItem {
   resolvedAt?: string;
 }
 
-export type OutboxAction = "push_and_create_pr" | "local_merge" | "comment_issue" | "comment_pr";
+export type OutboxAction = "push_and_create_pr" | "local_merge" | "comment_issue" | "comment_pr" | "close_issue";
 
 export type OutboxStatus = "awaiting_approval" | "pending" | "processing" | "sent" | "failed" | "cancelled";
 

@@ -38,8 +38,10 @@ import {
   syncRepoContractOp,
 } from "./contract-playbook-coordinator.ts";
 import { maybeEvaluateEpicReplanOp } from "./epic-replan-coordinator.ts";
+import { resolveTicketGithubIssueNumber } from "./github-issue-sync.ts";
 import { executeLifecycleHookOp } from "./lifecycle-hooks.ts";
 import { ensureMergeTrainForOutboxOp, flushMergeTrainOp } from "./merge-train-coordinator.ts";
+import { maybeAutoReleaseAutonomousRepoOp } from "./autonomous-release-coordinator.ts";
 import { handleSelfHostPostMergeOp } from "./self-host-coordinator.ts";
 import { getEffectiveBaseInfoOp } from "./kernel-runtime-ops.ts";
 
@@ -145,6 +147,15 @@ export async function onOutboxTicketDeliveredOp(
 
   if (currentTicket.campaignId) {
     await onCampaignTicketSettledOp(ctx, currentTicket, repo).catch(() => {});
+  }
+
+  if (entry.action === "local_merge") {
+    // local_merge deliveries run inside the repo workspace lock (merge train) → lockHeld avoids a self-deadlock.
+    const autoRel = await maybeAutoReleaseAutonomousRepoOp(getFreshCtx(), repo.id, { lockHeld: true }).catch(
+      () => ({ released: false }),
+    );
+    // A completed release already built, canary-verified and reloaded the final commit.
+    if (autoRel.released) return;
   }
 
   await handleSelfHostPostMergeOp(getFreshCtx(), currentTicket, repo, entry).catch(
@@ -707,6 +718,9 @@ export async function enqueueDeliveryOutboxOp(
       branchName: ticket.branchName,
       worktreePath: ticket.worktreePath,
       forceGithubPr: defaultChannel === "github_pr",
+      // PR delivery only appends `Closes #N`; the issue is closed by GitHub on remote merge.
+      githubIssueNumber:
+        action === "push_and_create_pr" ? await resolveTicketGithubIssueNumber(ctx, ticket) : undefined,
       summary: ticket.inlineMemory.stageNotes.map((n) => `[${n.stage}] ${n.summary}`).join("\n"),
       riskAssessment,
     },

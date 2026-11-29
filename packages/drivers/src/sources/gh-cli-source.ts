@@ -22,6 +22,13 @@ function isGhAvailable(ghBin: string): boolean {
   return Boolean(Bun.which(ghBin));
 }
 
+/** Append `Closes #N` to a PR body unless it already references closing that issue. */
+export function appendClosesIssue(body: string, issueNumber: unknown): string {
+  if (typeof issueNumber !== "number") return body;
+  const already = new RegExp(`(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+#${issueNumber}\\b`, "i");
+  return already.test(body) ? body : `${body}\n\nCloses #${issueNumber}`;
+}
+
 async function runGh(args: string[], cwd?: string, ghBin = "gh"): Promise<GhCommandResult> {
   const proc = Bun.spawn([ghBin, ...args], {
     cwd,
@@ -419,7 +426,10 @@ export class GhOutboxExecutor implements OutboxExecutor {
               "--title",
               ticket.title,
               "--body",
-              String(entry.payload.summary ?? ticket.description),
+              appendClosesIssue(
+                String(entry.payload.summary ?? ticket.description),
+                entry.payload.githubIssueNumber,
+              ),
             ],
             gitCwd,
             this.ghBin,
@@ -484,6 +494,30 @@ export class GhOutboxExecutor implements OutboxExecutor {
           throw new Error(`gh ${cmd} comment failed: ${res.stderr.trim()}`);
         }
         return { mode: "github_comment", number: entry.payload.number };
+      }
+      return { mode: "local_recorded", body: entry.payload.body };
+    }
+
+    if (entry.action === "close_issue") {
+      if (repo.githubRepo && isGhAvailable(this.ghBin) && entry.payload.number) {
+        const res = await runGh(
+          [
+            "issue",
+            "close",
+            String(entry.payload.number),
+            "--repo",
+            repo.githubRepo,
+            "--comment",
+            String(entry.payload.body ?? ""),
+          ],
+          undefined,
+          this.ghBin,
+        );
+        // Already-closed issues are idempotent success.
+        if (res.exitCode !== 0 && !/already closed/i.test(`${res.stderr}\n${res.stdout}`)) {
+          throw new Error(`gh issue close failed: ${res.stderr.trim() || res.stdout.trim()}`);
+        }
+        return { mode: "github_issue_closed", number: Number(entry.payload.number) };
       }
       return { mode: "local_recorded", body: entry.payload.body };
     }

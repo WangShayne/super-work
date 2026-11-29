@@ -1,3 +1,4 @@
+import cliPkg from "../../package.json";
 import type { ParsedSseEvent } from "../client.ts";
 
 export function extractEventTicketId(data: Record<string, unknown>): string | undefined {
@@ -121,7 +122,7 @@ export function formatTranscriptLines(rawJsonl: string, limit = 40): string[] {
 }
 
 export function printHelp(stdout: (line: string) => void): void {
-  stdout(`super-work v1.8.0 CLI
+  stdout(`super-work v${cliPkg.version} CLI
 
 Super-Agent verbs (start here):
   super-work do "<requirement>" [--preview] [--milestone <vX.Y.Z>] [--repo <id>] [--engine <e>] [--budget <usd>] [--wait] [--json]

@@ -1,5 +1,6 @@
 import { Clock, FolderGit2, Home, Languages, Plus, Settings } from "lucide-react";
 import type { ReactNode } from "react";
+import webPkg from "../../package.json";
 import { useI18n, type TranslationKey } from "../i18n.tsx";
 import type { EngineHealthRecord, RepoConfig, SelfReloadState, WorkerEngineId } from "../types.ts";
 import { healthAlertReasons, type HealthAlertReason } from "../utils/superAgent.ts";
@@ -86,7 +87,7 @@ export function HeaderBar({
           />
           <span className="font-semibold tracking-tight text-zinc-100 text-sm">super-work</span>
           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-300/90 border border-indigo-500/25">
-            v1.8.3
+            v{webPkg.version}
           </span>
           {reloadPhase && (
             <span

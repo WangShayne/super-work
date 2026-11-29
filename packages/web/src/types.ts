@@ -1,6 +1,15 @@
 // Core domain types are re-exported (type-only) from @super-work/core/types; only Web-specific
 // API response types and Web-adapted overrides are declared locally.
 export type {
+  RepoGitMeta,
+  RemoteGitAuth,
+  PickDirectoryResponse,
+  BrowseDirEntry,
+  BrowseDirsResponse,
+  VerifyRemoteResponse,
+  CloneOrPullResponse,
+} from "./repoImportTypes.ts";
+export type {
   OperatingMode,
   WorkerEngineId,
   EnginePreference,

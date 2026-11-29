@@ -242,6 +242,10 @@ export function App() {
         <AddRepoModal
           open={addRepoOpen}
           onClose={() => setAddRepoOpen(false)}
+          onImported={async (repo) => {
+            setSelectedRepoId(repo.id);
+            await refreshAll(repo.id);
+          }}
           onSubmit={async (data) => {
             const res = await api.createRepo(data);
             setSelectedRepoId(res.repo.id);

@@ -34,6 +34,7 @@ import {
   createEvalCaseFromTicket as createEvalCaseFromTicketOp,
   runEvalCase as runEvalCaseOp,
 } from "./kernel/eval-coordinator.ts";
+import { reconcileAutonomousReleasesOp } from "./kernel/autonomous-release-coordinator.ts";
 import { batchResolveInboxOp, resolveInboxItemOp } from "./kernel/inbox-resolution-coordinator.ts";
 import {
   type CreateMilestoneInput,
@@ -43,6 +44,7 @@ import {
   releaseMilestoneOp,
   syncMilestonesOp,
 } from "./kernel/milestone-coordinator.ts";
+import { type PushRepoBaseBranchResult, pushRepoBaseBranchOp } from "./kernel/repo-push-coordinator.ts";
 import {
   exportRepoKnowledgeBundle as exportRepoKnowledgeBundleOp,
   importRepoKnowledgeBundle as importRepoKnowledgeBundleOp,
@@ -396,6 +398,7 @@ export class SuperWorkKernel {
       getAvailableEngines: () => this.getAvailableEngines(),
       getEffectiveDailyBudget: (repo, utcDate) => getEffectiveDailyBudget(repo, utcDate),
       createRepoProbeExecutor: (repo) => this.createRepoProbeExecutor(repo),
+      flushOutbox: () => this.flushOutbox(),
       runWithRepoWorkspaceLock: (repoId, fn) => this.runWithRepoWorkspaceLock(repoId, fn),
       runWithEpicLock: (epicId, fn) => this.runWithEpicLock(epicId, fn),
       getEffectiveBaseInfo: async (ticket, repo) => {
@@ -895,6 +898,15 @@ export class SuperWorkKernel {
 
   async releaseMilestone(id: string, options: ReleaseMilestoneOptions = {}): Promise<Milestone> {
     return releaseMilestoneOp(this.coordinatorCtx(), id, options);
+  }
+
+  async pushRepoBaseBranch(repoId: string): Promise<PushRepoBaseBranchResult> {
+    return pushRepoBaseBranchOp(this.coordinatorCtx(), repoId);
+  }
+
+  /** Sweep autonomous repos and cut a patch release where unpushed super-work deliveries are settled. Idempotent. */
+  async reconcileAutonomousReleases(): Promise<void> {
+    await reconcileAutonomousReleasesOp(this.coordinatorCtx());
   }
 
   // --- Goal Campaigns (v1.2.0 Pillar A) ---

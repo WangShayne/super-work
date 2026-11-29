@@ -1,3 +1,4 @@
+import corePkg from "../package.json";
 import { describe, expect, it } from "bun:test";
 import {
   MCP_TOOL_DEFINITIONS,
@@ -320,7 +321,7 @@ describe("v0.9.0 Core Modules (A.1 TDD Guard + B.2 Bandit Router + D.1 DAG Cycle
       { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
       host,
     )) as { result?: { serverInfo?: { version?: string } } };
-    expect(initResp.result?.serverInfo?.version).toBe("1.8.3");
+    expect(initResp.result?.serverInfo?.version).toBe(corePkg.version);
 
     const listResp = (await handleMcpJsonRpcMessage(
       { jsonrpc: "2.0", id: 2, method: "tools/list" },

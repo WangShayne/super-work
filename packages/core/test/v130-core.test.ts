@@ -1,3 +1,4 @@
+import corePkg from "../package.json";
 import { describe, expect, it } from "bun:test";
 import {
   MCP_TOOL_DEFINITIONS,
@@ -269,7 +270,7 @@ describe("v1.3.0 Core Modules (Smart Intake, Non-Starving Outbox, Gemini Routing
       { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
       stubHost,
     )) as McpJsonRpcResponse;
-    expect((initRes.result as { serverInfo: { version: string } }).serverInfo.version).toBe("1.8.3");
+    expect((initRes.result as { serverInfo: { version: string } }).serverInfo.version).toBe(corePkg.version);
 
     const r1 = (await handleMcpJsonRpcMessage(
       {

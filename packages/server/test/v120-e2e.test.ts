@@ -1,3 +1,4 @@
+import corePkg from "../../core/package.json";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -589,7 +590,7 @@ describe("v1.2.0 End-to-End Capabilities (A Campaigns + B MergeTrain/Barrier + C
       expect(svcJson.status.dataDir).toBe(dir);
 
       const mcpInfo = (await (await fetch(`${baseUrl}/api/mcp`)).json()) as { version: string };
-      expect(mcpInfo.version).toBe("1.8.3");
+      expect(mcpInfo.version).toBe(corePkg.version);
 
       const toolsList = (await (
         await fetch(`${baseUrl}/api/mcp`, {

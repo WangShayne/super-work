@@ -1,3 +1,4 @@
+import serverPkg from "../../package.json";
 import {
   handleMcpJsonRpcMessage,
   parseGithubWebhookEvent,
@@ -550,7 +551,7 @@ export function registerMcpWebhookRoutes(ctx: ServerRouteContext): void {
   app.get("/api/mcp", (c) => {
     return c.json({
       name: "super-work",
-      version: "1.8.3",
+      version: serverPkg.version,
       transport: "streamable-http",
       endpoint: "/api/mcp",
     });

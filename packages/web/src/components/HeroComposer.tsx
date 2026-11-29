@@ -32,6 +32,7 @@ import {
 } from "../utils/superAgent.ts";
 import {
   INITIAL_STARTER_STATE,
+  isScaffoldOnlyText,
   reduceStarterComposer,
   type StarterComposerAction,
   type StarterComposerState,
@@ -145,9 +146,18 @@ export function HeroComposer({
       const el = textareaRef.current;
       if (!el) return;
       el.focus();
-      const end = id === "release" ? 2 : scaffold.indexOf("\n") > 0 ? scaffold.indexOf("\n") : scaffold.length;
+      // 光标落在预填模板末尾，便于直接追加条目。
+      const end = el.value.length;
       el.setSelectionRange(end, end);
     }, 0);
+  };
+
+  /** 仅清空文本：普通模式取消 starter 高亮，releaseMode 保留版本栏（reducer "text" 语义）。 */
+  const clearText = () => {
+    dispatch({ type: "text", value: "" });
+    setPlan(null);
+    setError("");
+    textareaRef.current?.focus();
   };
 
   const handlePreview = async () => {
@@ -196,22 +206,43 @@ export function HeroComposer({
   return (
     <section className="w-full space-y-3">
       <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-4 shadow-xl shadow-black/30 focus-within:border-indigo-500/60 focus-within:ring-2 focus-within:ring-indigo-500/15 transition space-y-3">
-        <textarea
-          ref={textareaRef}
-          rows={4}
-          value={text}
-          disabled={!repo}
-          onChange={(e) => onChangeText(e.target.value)}
-          onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-              e.preventDefault();
-              void handleRun();
-            }
-          }}
-          placeholder={repo ? t("composer.placeholder") : t("composer.noRepo")}
-          aria-label={t("composer.placeholder")}
-          className="w-full min-h-[96px] resize-none bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none leading-relaxed"
-        />
+        <div className="relative">
+          <textarea
+            ref={textareaRef}
+            rows={4}
+            value={text}
+            disabled={!repo}
+            onChange={(e) => onChangeText(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                void handleRun();
+              } else if (
+                e.key === "Escape" &&
+                text.length > 0 &&
+                isScaffoldOnlyText(text, allScaffolds)
+              ) {
+                e.preventDefault();
+                e.stopPropagation();
+                clearText();
+              }
+            }}
+            placeholder={repo ? t("composer.placeholder") : t("composer.noRepo")}
+            aria-label={t("composer.placeholder")}
+            className="w-full min-h-[96px] resize-none bg-transparent pr-20 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none leading-relaxed"
+          />
+          {text.length > 0 && (
+            <button
+              type="button"
+              onClick={clearText}
+              aria-label={t("composer.clearText")}
+              className="absolute right-0 top-0 inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800/80 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition"
+            >
+              <X className="h-3 w-3" />
+              {t("composer.clearText")}
+            </button>
+          )}
+        </div>
 
         {plan && (
           <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/5 px-3 py-2 text-xs space-y-1.5">

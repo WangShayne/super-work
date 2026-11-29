@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { isPureReleaseHousekeepingRequirement } from "../../core/src/milestone.ts";
 import type { LiveEventLogEntry, StageRun } from "../src/types.ts";
 import {
   appendBoundedTicketEvent,
@@ -35,6 +36,29 @@ describe("starterComposer", () => {
     ]);
     expect(rel.releaseMode && rel.optionsOpen).toBe(true);
     expect(rel.text.trim()).toBe("");
+  });
+
+  it("fast-clear: text '' drops starter in normal mode but keeps release mode", () => {
+    const bug = reduce(INITIAL_STARTER_STATE, { type: "toggle", id: "bug", scaffold: SCAFFOLDS[0]! });
+    const cleared = reduce(bug, { type: "text", value: "" });
+    expect(cleared.text).toBe("");
+    expect(cleared.activeStarter).toBeNull();
+    const rel = reduce(INITIAL_STARTER_STATE, { type: "toggle", id: "release", scaffold: SCAFFOLDS[3]! });
+    const relCleared = reduce(rel, { type: "text", value: "" });
+    expect(relCleared.releaseMode).toBe(true);
+    expect(relCleared.activeStarter).toBe("release");
+  });
+
+  it("default release scaffolds are scaffold-only and pure housekeeping, extra items are not", () => {
+    const zh = "- 整理当前分支提交并核对版本号\n- 生成发布说明、创建版本标签并推送到远端";
+    const en =
+      "- Consolidate branch commits and verify version\n- Generate release notes, create version tag and push to remote";
+    for (const s of [zh, en]) {
+      expect(isScaffoldOnlyText(s, [zh, en])).toBe(true);
+      expect(isPureReleaseHousekeepingRequirement(s)).toBe(true);
+      expect(isPureReleaseHousekeepingRequirement(`${s}\n- 新增登录按钮`)).toBe(false);
+    }
+    expect(isPureReleaseHousekeepingRequirement(`${en}\n- implement login button`)).toBe(false);
   });
 
   it("toggles on then off, clearing scaffold text", () => {

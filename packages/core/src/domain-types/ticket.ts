@@ -165,6 +165,10 @@ export interface Ticket {
   prNumber?: number;
   prUrl?: string;
   prAutoFollowupCount?: number;
+  /** GitHub Issue number linked via a `github_issue` trigger. */
+  githubIssueNumber?: number;
+  /** Set only after the issue was closed following a real remote push. */
+  githubIssueClosedAt?: string;
   mergedCommitSha?: string;
   revertedAt?: string;
   revertCommitSha?: string;

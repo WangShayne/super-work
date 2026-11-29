@@ -17,6 +17,7 @@ import { runVerificationCommandsImpl, runSmokeCheckImpl } from "./git-verificati
 import { prepareThreeWayConflictWorkspaceImpl, mergeBranchToBaseImpl, revertMergedCommitImpl } from "./git-pr-merge-ops.ts";
 import { getChangedFilesSinceImpl, revertPathsToCommitImpl, captureWorktreeCheckpointImpl, restoreWorktreeCheckpointImpl, cleanupTicketCheckpointsImpl, listCheckpointRefsImpl, deleteGitRefImpl } from "./git-conflict-checkpoints.ts";
 import { executeMilestoneReleaseImpl } from "./git-milestone-release.ts";
+import { inspectAutoReleaseStateImpl } from "./git-auto-release-state.ts";
 
 export { allocateFreeLocalPort, runGit, type GitCommandResult } from "./git-command-runner.ts";
 export type { BrowserCheckRunner } from "./git-workspace-context.ts";
@@ -519,6 +520,20 @@ export class GitWorktreeProvider implements WorkspaceProvider {
     return res.stdout.trim();
   }
 
+  async isCommitAncestor(rootRepoPath: string, ancestorSha: string, descendantRef: string): Promise<boolean> {
+    // exit 0 = ancestor, 1 = not ancestor; anything else (bad ref etc.) is treated conservatively as false.
+    const res = await runGit(["merge-base", "--is-ancestor", ancestorSha, descendantRef], rootRepoPath);
+    return res.exitCode === 0;
+  }
+
+  async pushBaseBranch(rootRepoPath: string, baseBranch: string): Promise<{ commitSha: string }> {
+    const res = await runGit(["push", "origin", baseBranch], rootRepoPath);
+    if (res.exitCode !== 0) {
+      throw new Error(`git push origin ${baseBranch} failed: ${res.stderr.trim() || res.stdout.trim()}`);
+    }
+    return { commitSha: await this.getHeadCommitSha(rootRepoPath, baseBranch) };
+  }
+
   async getTreeSha(worktreePath: string, rev = "HEAD^{tree}"): Promise<string> {
     const res = await runGit(["rev-parse", "--verify", rev], worktreePath);
     if (res.exitCode !== 0 || !res.stdout.trim()) {
@@ -732,6 +747,10 @@ export class GitWorktreeProvider implements WorkspaceProvider {
 
   async executeMilestoneRelease(...args: Parameters<typeof executeMilestoneReleaseImpl>): ReturnType<typeof executeMilestoneReleaseImpl> {
     return executeMilestoneReleaseImpl(...args);
+  }
+
+  async inspectAutoReleaseState(rootRepoPath: string, baseBranch: string): ReturnType<typeof inspectAutoReleaseStateImpl> {
+    return inspectAutoReleaseStateImpl(rootRepoPath, baseBranch);
   }
 
   async resetBranchRef(

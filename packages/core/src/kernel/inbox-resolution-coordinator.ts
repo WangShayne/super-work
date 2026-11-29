@@ -607,11 +607,21 @@ export async function resolveInboxItemOp(
     }
   } else {
     if (decision === "approved") {
+      const increase =
+        options?.budgetIncreaseUsd ??
+        (item.summary.includes("Budget or time ceiling exceeded") ? 3 : undefined);
       nextTicket = {
         ...nextTicket,
         status: "queued",
         stageRetries: 0,
         errorMessage: undefined,
+        mandate:
+          typeof increase === "number" && increase > 0
+            ? {
+                ...nextTicket.mandate,
+                maxCostUsd: Number((nextTicket.mandate.maxCostUsd + increase).toFixed(4)),
+              }
+            : nextTicket.mandate,
         inlineMemory: {
           ...nextTicket.inlineMemory,
           activeHint: note ?? "Human approved continuation; proceed carefully within Mandate.",

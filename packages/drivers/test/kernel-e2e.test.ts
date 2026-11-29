@@ -1404,5 +1404,7 @@ process.exit(0);
     expect(capped?.errorMessage).toContain("3");
 
     store.close();
-  });
+    // Real-git, multi-round scenario that takes ~4-5s unloaded (identical on the pre-change baseline), i.e. it sits
+    // right at bun's 5s default; give it explicit headroom so a loaded gate runner doesn't flake it.
+  }, 30_000);
 });

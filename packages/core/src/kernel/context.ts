@@ -53,6 +53,7 @@ export interface KernelCoordinatorContext {
   selfReloadState: SelfReloadState;
   setSelfReloadState(next: SelfReloadState): void;
   hasActiveOutboxFlush(): boolean;
+  flushOutbox(): Promise<unknown>;
   revertTicketDelivery(ticketId: string): Promise<{ ticket: Ticket; revertCommitSha: string }>;
   dataDir: string;
   drivers: Map<WorkerEngineId, WorkerDriver>;
