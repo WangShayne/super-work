@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { api } from "../api.ts";
 import type { EngineRoomTarget } from "../components/EngineRoomPanel.tsx";
+import { GitLabConnectionsCard } from "../components/setup/GitLabConnectionsCard.tsx";
 import { ModelRegistryStudio } from "../components/setup/ModelRegistryStudio.tsx";
 import { useI18n, type TranslationKey } from "../i18n.tsx";
 import type {
@@ -29,6 +30,7 @@ interface SettingsViewProps {
   onChangeAutonomyPreset: (repoId: string, preset: AutonomyPreset) => void;
   onPatchRepo: (repoId: string, patch: RepoPatch) => Promise<void>;
   onOpenAddRepo: () => void;
+  onRequestDeleteRepo?: (repo: RepoConfig) => void;
   onSetupSaved: (next: PublicSetupStatus) => void;
   onInspectTicket: (ticketId: string) => void;
   onRefresh: () => void;
@@ -95,6 +97,7 @@ export function SettingsView({
   onChangeAutonomyPreset,
   onPatchRepo,
   onOpenAddRepo,
+  onRequestDeleteRepo,
   onSetupSaved,
   onInspectTicket,
   onRefresh,
@@ -103,6 +106,8 @@ export function SettingsView({
   const [name, setName] = useState("");
   const [baseBranch, setBaseBranch] = useState("main");
   const [githubRepo, setGithubRepo] = useState("");
+  const [gitlabProjectPath, setGitlabProjectPath] = useState("");
+  const [gitlabHostUrl, setGitlabHostUrl] = useState("");
   const [budget, setBudget] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ key: string; text: string; error?: boolean } | null>(null);
@@ -119,6 +124,8 @@ export function SettingsView({
     setName(repo.name);
     setBaseBranch(repo.baseBranch);
     setGithubRepo(repo.githubRepo ?? "");
+    setGitlabProjectPath(repo.gitlabProjectPath ?? "");
+    setGitlabHostUrl(repo.gitlabHostUrl ?? "");
     setBudget(repo.dailyBudgetUsd ? String(repo.dailyBudgetUsd) : "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo?.id, repo?.updatedAt]);
@@ -228,6 +235,24 @@ export function SettingsView({
               className={`${FIELD} font-mono`}
             />
           </div>
+          <div>
+            <label className="block text-zinc-400 mb-1">{t("gitlab.repoPathLabel")}</label>
+            <input
+              value={gitlabProjectPath}
+              onChange={(e) => setGitlabProjectPath(e.target.value)}
+              placeholder="group/subgroup/repo"
+              className={`${FIELD} font-mono`}
+            />
+          </div>
+          <div>
+            <label className="block text-zinc-400 mb-1">{t("gitlab.repoHostLabel")}</label>
+            <input
+              value={gitlabHostUrl}
+              onChange={(e) => setGitlabHostUrl(e.target.value)}
+              placeholder="https://gitlab.company.internal"
+              className={`${FIELD} font-mono`}
+            />
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -239,6 +264,8 @@ export function SettingsView({
                   name: name.trim(),
                   baseBranch: baseBranch.trim() || "main",
                   githubRepo: githubRepo.trim(),
+                  gitlabProjectPath: gitlabProjectPath.trim(),
+                  gitlabHostUrl: gitlabHostUrl.trim(),
                 }),
               )
             }
@@ -254,6 +281,16 @@ export function SettingsView({
             <Plus className="w-3.5 h-3.5" />
             {t("header.registerRepoTitle")}
           </button>
+          {onRequestDeleteRepo && (
+            <button
+              type="button"
+              onClick={() => onRequestDeleteRepo(repo)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs transition ml-auto"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              {t("repo.delete.btn")}
+            </button>
+          )}
           {noteFor("repo")}
         </div>
       </Card>
@@ -340,6 +377,15 @@ export function SettingsView({
             onPatchRepo={onPatchRepo}
             onSetupSaved={onSetupSaved}
           />
+        ) : (
+          <p className="text-xs text-zinc-500">{t("settings.notif.needSetup")}</p>
+        )}
+      </Card>
+
+      {/* 4.5 GitLab Host Connections */}
+      <Card title={t("gitlab.sectionTitle")}>
+        {setupStatus ? (
+          <GitLabConnectionsCard setupStatus={setupStatus} onSetupSaved={onSetupSaved} />
         ) : (
           <p className="text-xs text-zinc-500">{t("settings.notif.needSetup")}</p>
         )}

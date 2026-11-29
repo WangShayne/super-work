@@ -9,6 +9,7 @@ import type {
   WorkerEngineId,
 } from "@super-work/core";
 import { nowIso } from "@super-work/core";
+import { augmentPathWithNodeBin, resolveDshCliBinary } from "../workers/mainstream-cli-driver.ts";
 
 export interface CliCommandResult {
   exitCode: number;
@@ -33,6 +34,10 @@ async function defaultCommandRunner(
     stdout: "pipe",
     stderr: "pipe",
     stdin: "ignore",
+    env: {
+      ...process.env,
+      PATH: augmentPathWithNodeBin(process.env.PATH),
+    },
   });
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -80,11 +85,13 @@ export class CliEnvironmentScanner {
   private readonly runCmd: CliCommandRunner;
   private readonly which: WhichResolver;
   private readonly homeDir: string;
+  private readonly allowHomeFallback: boolean;
 
   constructor(deps?: { runCmd?: CliCommandRunner; which?: WhichResolver; homeDir?: string }) {
     this.runCmd = deps?.runCmd ?? defaultCommandRunner;
     this.which = deps?.which ?? ((bin) => Bun.which(bin));
     this.homeDir = deps?.homeDir ?? homedir();
+    this.allowHomeFallback = !deps?.which || Boolean(deps?.homeDir);
   }
 
   async scanAll(): Promise<CliScanReport> {
@@ -93,6 +100,14 @@ export class CliEnvironmentScanner {
       this.probeCodex(),
       this.probeOpenCode(),
       this.probeGemini(),
+      this.probeDsh(),
+      this.probeGrok(),
+      this.probePi(),
+      this.probeQwen(),
+      this.probeAider(),
+      this.probeGoose(),
+      this.probeKimi(),
+      this.probeCursor(),
       this.probeGh(),
       this.probeGit(),
       this.probeBun(),
@@ -418,6 +433,164 @@ export class CliEnvironmentScanner {
     }
   }
 
+  private async probeSimpleCodingCli(input: {
+    id: CliToolId;
+    name: string;
+    bin: string;
+    envKeys?: string[];
+    configDirs?: string[];
+  }): Promise<DetectedCliTool> {
+    const binaryPath = this.which(input.bin) ?? undefined;
+    if (!binaryPath) {
+      return this.notInstalled(input.id, input.name, true);
+    }
+    const verRes = await this.runCmd([binaryPath, "--version"]);
+    const hasEnv = (input.envKeys ?? []).some((k) => Boolean(process.env[k]?.trim()));
+    const hasCfg = (input.configDirs ?? []).some((rel) => existsSync(join(this.homeDir, rel)));
+    const authenticated: boolean | null = hasEnv || hasCfg ? true : null;
+    const authSummary = hasEnv
+      ? "env key configured"
+      : hasCfg
+        ? "local config detected"
+        : "installed";
+    return {
+      id: input.id,
+      name: input.name,
+      installed: true,
+      binaryPath,
+      version: firstLine(verRes.stdout || verRes.stderr),
+      authenticated,
+      authSummary,
+      workerSupported: true,
+    };
+  }
+
+  private async probeDsh(): Promise<DetectedCliTool> {
+    const binaryPath =
+      resolveDshCliBinary(this.which, this.homeDir, this.allowHomeFallback) ?? undefined;
+    if (!binaryPath) {
+      return this.notInstalled("dsh", "DeepSeek Harness", true);
+    }
+    const verRes = await this.runCmd([binaryPath, "--version"]);
+    const dshHome = process.env.DSH_HOME?.trim() || join(this.homeDir, ".dsh");
+    const hasEnv = Boolean(process.env.DEEPSEEK_API_KEY?.trim());
+    const hasCfg =
+      existsSync(join(dshHome, "settings.yaml")) ||
+      existsSync(join(dshHome, "storages")) ||
+      existsSync(join(dshHome, ".env"));
+    const authenticated: boolean | null = hasEnv || hasCfg ? true : null;
+    const authSummary = hasEnv
+      ? "DEEPSEEK_API_KEY set"
+      : hasCfg
+        ? "local dsh profile ready"
+        : "installed";
+    return {
+      id: "dsh",
+      name: "DeepSeek Harness",
+      installed: true,
+      binaryPath,
+      version: firstLine(verRes.stdout || verRes.stderr),
+      authenticated,
+      authSummary,
+      workerSupported: true,
+    };
+  }
+
+  private async probeGrok(): Promise<DetectedCliTool> {
+    return this.probeSimpleCodingCli({
+      id: "grok",
+      name: "Grok Build",
+      bin: "grok",
+      envKeys: ["XAI_API_KEY", "GROK_API_KEY"],
+      configDirs: [".grok"],
+    });
+  }
+
+  private async probePi(): Promise<DetectedCliTool> {
+    return this.probeSimpleCodingCli({
+      id: "pi",
+      name: "Pi Agent",
+      bin: "pi",
+      envKeys: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"],
+      configDirs: [".pi"],
+    });
+  }
+
+  private async probeQwen(): Promise<DetectedCliTool> {
+    return this.probeSimpleCodingCli({
+      id: "qwen",
+      name: "Qwen Code",
+      bin: "qwen",
+      envKeys: ["DASHSCOPE_API_KEY", "OPENAI_API_KEY"],
+      configDirs: [".qwen"],
+    });
+  }
+
+  private async probeAider(): Promise<DetectedCliTool> {
+    return this.probeSimpleCodingCli({
+      id: "aider",
+      name: "Aider",
+      bin: "aider",
+      envKeys: ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY"],
+      configDirs: [".aider.conf.yml"],
+    });
+  }
+
+  private async probeGoose(): Promise<DetectedCliTool> {
+    return this.probeSimpleCodingCli({
+      id: "goose",
+      name: "Goose",
+      bin: "goose",
+      envKeys: ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"],
+      configDirs: [".config/goose"],
+    });
+  }
+
+  private async probeKimi(): Promise<DetectedCliTool> {
+    return this.probeSimpleCodingCli({
+      id: "kimi",
+      name: "Kimi CLI",
+      bin: "kimi",
+      envKeys: ["MOONSHOT_API_KEY", "KIMI_API_KEY"],
+      configDirs: [".kimi"],
+    });
+  }
+
+  private async probeCursor(): Promise<DetectedCliTool> {
+    let binaryPath = this.which("cursor-agent") ?? undefined;
+    let verLine: string | undefined;
+    if (binaryPath) {
+      const verRes = await this.runCmd([binaryPath, "--version"]);
+      verLine = firstLine(verRes.stdout || verRes.stderr);
+    } else {
+      const candidate = this.which("agent") ?? undefined;
+      if (candidate) {
+        const verRes = await this.runCmd([candidate, "--version"]);
+        const combined = `${verRes.stdout}\n${verRes.stderr}`.toLowerCase();
+        // Guard against Grok Build's `~/.local/bin/agent` symlink
+        if (!combined.includes("grok") && (combined.includes("cursor") || combined.includes("anysphere"))) {
+          binaryPath = candidate;
+          verLine = firstLine(verRes.stdout || verRes.stderr);
+        }
+      }
+    }
+    if (!binaryPath) {
+      return this.notInstalled("cursor", "Cursor Agent", true);
+    }
+    const hasEnv = Boolean(process.env.CURSOR_API_KEY?.trim());
+    const hasCfg = existsSync(join(this.homeDir, ".cursor"));
+    return {
+      id: "cursor",
+      name: "Cursor Agent",
+      installed: true,
+      binaryPath,
+      version: verLine,
+      authenticated: hasEnv || hasCfg ? true : null,
+      authSummary: hasEnv ? "CURSOR_API_KEY set" : hasCfg ? "cursor profile found" : "installed",
+      workerSupported: true,
+    };
+  }
+
   private async probeGh(): Promise<DetectedCliTool> {
     const binaryPath = this.which("gh") ?? undefined;
     if (!binaryPath) {
@@ -512,9 +685,47 @@ export function computeRecommendedEngines(tools: DetectedCliTool[]): {
   recommendedReviewEngine: WorkerEngineId;
 } {
   const byId = new Map(tools.map((t) => [t.id, t]));
-  type CliWorkerId = "claude" | "codex" | "opencode" | "gemini";
-  const implOrder: CliWorkerId[] = ["claude", "codex", "gemini", "opencode"];
-  const reviewOrder: CliWorkerId[] = ["codex", "gemini", "claude", "opencode"];
+  type CliWorkerId =
+    | "claude"
+    | "codex"
+    | "opencode"
+    | "gemini"
+    | "dsh"
+    | "grok"
+    | "pi"
+    | "qwen"
+    | "aider"
+    | "goose"
+    | "kimi"
+    | "cursor";
+  const implOrder: CliWorkerId[] = [
+    "claude",
+    "codex",
+    "gemini",
+    "opencode",
+    "dsh",
+    "grok",
+    "pi",
+    "qwen",
+    "aider",
+    "goose",
+    "kimi",
+    "cursor",
+  ];
+  const reviewOrder: CliWorkerId[] = [
+    "codex",
+    "gemini",
+    "claude",
+    "opencode",
+    "dsh",
+    "grok",
+    "pi",
+    "qwen",
+    "aider",
+    "goose",
+    "kimi",
+    "cursor",
+  ];
 
   const isAuth = (id: CliWorkerId) => {
     const t = byId.get(id);

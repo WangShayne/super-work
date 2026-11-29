@@ -5,6 +5,7 @@ import { appendBoundedTicketEvent, parseKernelLiveEvent } from "../utils/liveStr
 
 const REFRESH_EVENTS = [
   "repo_updated",
+  "repo_deleted",
   "playbook_updated",
   "routine_updated",
   "routine_run_updated",
@@ -36,24 +37,28 @@ const REFRESH_EVENTS = [
 ];
 
 const REFRESH_DEBOUNCE_MS = 100;
+const WORKER_REVISION_THROTTLE_MS = 2000;
 
 /** Subscribes to the Kernel SSE bus; coalesces domain events into one debounced `onRefresh`. */
 export function useKernelEvents(onRefresh: () => void): {
   sseConnected: boolean;
   liveEvents: LiveEventLogEntry[];
+  /** Monotonically increasing revision counter that never freezes when liveEvents hits its cap. */
+  eventRevision: number;
 } {
   const [sseConnected, setSseConnected] = useState(false);
   const [liveEvents, setLiveEvents] = useState<LiveEventLogEntry[]>([]);
+  const [eventRevision, setEventRevision] = useState(0);
   const refreshRef = useRef(onRefresh);
   refreshRef.current = onRefresh;
 
   useEffect(() => {
     const token = getAuthToken();
     const es = new EventSource(token ? `/api/events?token=${encodeURIComponent(token)}` : "/api/events");
-    es.onopen = () => setSseConnected(true);
-    es.onerror = () => setSseConnected(false);
-
+    let openedOnce = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastWorkerBumpAt = 0;
+
     const scheduleRefresh = () => {
       if (timer !== undefined) clearTimeout(timer);
       timer = setTimeout(() => {
@@ -61,6 +66,18 @@ export function useKernelEvents(onRefresh: () => void): {
         refreshRef.current();
       }, REFRESH_DEBOUNCE_MS);
     };
+
+    es.onopen = () => {
+      setSseConnected(true);
+      // Reconcile immediately on reconnect (e.g. after daemon hot-reload or transient network blip)
+      // as well as closing the mount-to-open gap.
+      if (openedOnce) {
+        setEventRevision((r) => r + 1);
+      }
+      openedOnce = true;
+      scheduleRefresh();
+    };
+    es.onerror = () => setSseConnected(false);
 
     const handle = (name: string, e: MessageEvent, refresh: boolean) => {
       try {
@@ -76,7 +93,16 @@ export function useKernelEvents(onRefresh: () => void): {
       } catch {
         // Ignore malformed frames
       }
-      if (refresh) scheduleRefresh();
+      if (refresh) {
+        setEventRevision((r) => r + 1);
+        scheduleRefresh();
+      } else {
+        const now = Date.now();
+        if (now - lastWorkerBumpAt >= WORKER_REVISION_THROTTLE_MS) {
+          lastWorkerBumpAt = now;
+          setEventRevision((r) => r + 1);
+        }
+      }
     };
 
     for (const name of REFRESH_EVENTS) {
@@ -84,11 +110,20 @@ export function useKernelEvents(onRefresh: () => void): {
     }
     es.addEventListener("worker_event", (e: MessageEvent) => handle("worker_event", e, false));
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        setEventRevision((r) => r + 1);
+        scheduleRefresh();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
       if (timer !== undefined) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       es.close();
     };
   }, []);
 
-  return { sseConnected, liveEvents };
+  return { sseConnected, liveEvents, eventRevision };
 }

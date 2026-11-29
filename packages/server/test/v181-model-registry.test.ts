@@ -2,7 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "bun:test";
-import { type OutboxExecutor, type SystemSetupConfig, SuperWorkKernel, nowIso } from "@super-work/core";
+import {
+  BUILTIN_CLI_PROFILE_IDS,
+  type OutboxExecutor,
+  type SystemSetupConfig,
+  SuperWorkKernel,
+  nowIso,
+} from "@super-work/core";
 import {
   CliEnvironmentScanner,
   FsArtifactStore,
@@ -118,13 +124,15 @@ describe("v1.8.1 unified model registry: setup, test-model, role bindings, ticke
     expect((await saved())!.modelProfiles!.find((p) => p.id === "ds_v3")!.apiKey).toBe(DS_KEY);
     const status = await (await send("GET", "/api/setup/status")).text();
     for (const secret of [DS_KEY, R1_KEY, ANTH_KEY]) expect(status).not.toContain(secret);
-    expect(JSON.parse(status).config.modelProfiles).toHaveLength(8);
+    expect(JSON.parse(status).config.modelProfiles).toHaveLength(BUILTIN_CLI_PROFILE_IDS.length + 4);
 
     // switching the control model back to the heuristic planner hot-swaps again
     const back = await post("/api/setup/configure", { controlModelId: "heuristic" });
     expect(back.status).toBe(200);
     expect(mutableLlm.providerName).toBe("heuristic:local");
-    expect((await stateStore.getSystemSetting<SystemSetupConfig>("setup_config"))!.modelProfiles).toHaveLength(8);
+    expect((await stateStore.getSystemSetting<SystemSetupConfig>("setup_config"))!.modelProfiles).toHaveLength(
+      BUILTIN_CLI_PROFILE_IDS.length + 4,
+    );
   });
 
   it("preserves saved keys by profile id, and clears them with clearApiKey", async () => {
@@ -307,7 +315,7 @@ describe("v1.8.1 unified model registry: setup, test-model, role bindings, ticke
     const res = await post("/api/setup/quick-start", {});
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
-    expect(body.config.modelProfiles.map((p: any) => p.id)).toEqual(["cli_claude", "cli_codex", "cli_opencode", "cli_gemini"]);
+    expect(body.config.modelProfiles.map((p: any) => p.id)).toEqual([...BUILTIN_CLI_PROFILE_IDS]);
     expect(body.config).toMatchObject({ controlModelId: "heuristic", implementModelId: "auto", reviewModelId: "auto" });
     expect(await saved()).toMatchObject({ controlModelId: "heuristic", implementModelId: "auto", reviewModelId: "auto" });
 

@@ -44,6 +44,7 @@ export type ResolveHandler = (
 interface NeedsYouCardProps {
   item: InboxItem;
   ticket?: Ticket;
+  repoName?: string;
   selected: boolean;
   /** Omit to hide the batch-select checkbox (e.g. inside the Drawer). */
   onToggleSelect?: () => void;
@@ -57,6 +58,7 @@ const BTN_PRIMARY =
 export function NeedsYouCard({
   item,
   ticket,
+  repoName,
   selected,
   onToggleSelect,
   onResolve,
@@ -186,8 +188,15 @@ export function NeedsYouCard({
           )}
           <div className="min-w-0">
             <h4 className="text-sm font-semibold text-zinc-100 truncate">{item.title}</h4>
-            <div className="text-[10px] font-mono text-zinc-500 mt-0.5">
-              {formatInboxKind(item.kind, locale)} · {item.ticketId}
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-zinc-500 mt-0.5">
+              {repoName && (
+                <span className="px-1.5 py-0.2 rounded bg-zinc-800 border border-zinc-700 text-emerald-300">
+                  {repoName}
+                </span>
+              )}
+              <span>
+                {formatInboxKind(item.kind, locale)} · {item.ticketId}
+              </span>
             </div>
           </div>
         </div>

@@ -18,6 +18,8 @@ import type {
   AutonomyPreset,
   PublicModelProfile,
   RepoConfig,
+  RepoStarterContext,
+  RepoStarterExample,
   RequirementIntakePlan,
   RequirementRouteKind,
 } from "../types.ts";
@@ -83,7 +85,7 @@ export function HeroComposer({
   onSubmitted,
   onOpenAddRepo,
 }: HeroComposerProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [plan, setPlan] = useState<RequirementIntakePlan | null>(null);
   const [busy, setBusy] = useState<"preview" | "run" | null>(null);
@@ -92,6 +94,8 @@ export function HeroComposer({
   /** "auto" or a ModelProfile id. */
   const [modelId, setModelId] = useState("auto");
   const [budget, setBudget] = useState("");
+  const [starterContext, setStarterContext] = useState<RepoStarterContext | null>(null);
+  const starterCacheRef = useRef<Map<string, RepoStarterContext>>(new Map());
 
   const allScaffolds = STARTERS.map(({ id }) => t(`composer.starter.${id}.scaffold` as TranslationKey));
   const [composer, dispatch] = useReducer(
@@ -105,6 +109,27 @@ export function HeroComposer({
   }, [hasCustomOptions]);
 
   const repoId = repo?.id ?? "";
+  useEffect(() => {
+    if (!repoId) {
+      setStarterContext(null);
+      return;
+    }
+    const cached = starterCacheRef.current.get(repoId);
+    if (cached) {
+      setStarterContext(cached);
+    }
+    let cancelled = false;
+    api
+      .getRepoStarterContext(repoId)
+      .then(({ context }) => {
+        starterCacheRef.current.set(repoId, context);
+        if (!cancelled) setStarterContext(context);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [repoId]);
   const requirement = text.trim();
   const versionOk = !releaseMode || isSemver(version);
   // Release mode may run with an empty box: changes already on main are squashed/tagged/pushed directly.
@@ -132,6 +157,7 @@ export function HeroComposer({
 
   const clearComposer = () => {
     dispatch({ type: "clear" });
+    setScopePaths("");
     setPlan(null);
     setError("");
   };
@@ -140,6 +166,9 @@ export function HeroComposer({
     const scaffold = t(`composer.starter.${id}.scaffold` as TranslationKey);
     const activating = activeStarter !== id;
     dispatch({ type: "toggle", id, scaffold });
+    if (activating && id === "release" && !version && starterContext?.nextPatchVersion) {
+      dispatch({ type: "version", value: starterContext.nextPatchVersion });
+    }
     if (plan) setPlan(null);
     if (!activating) return;
     window.setTimeout(() => {
@@ -151,6 +180,33 @@ export function HeroComposer({
       el.setSelectionRange(end, end);
     }, 0);
   };
+
+  const applyStarterExample = (ex: RepoStarterExample) => {
+    const prompt = locale === "zh" ? ex.promptZh : ex.promptEn;
+    dispatch({ type: "text", value: prompt });
+    if (ex.suggestedVersion) {
+      dispatch({ type: "version", value: ex.suggestedVersion });
+    }
+    if (ex.scopePaths && ex.scopePaths.length > 0) {
+      setScopePaths(ex.scopePaths.join(", "));
+      dispatch({ type: "options_open", value: true });
+    } else {
+      setScopePaths("");
+    }
+    if (plan) setPlan(null);
+    window.setTimeout(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      const end = el.value.length;
+      el.setSelectionRange(end, end);
+    }, 0);
+  };
+
+  const activeExamples =
+    activeStarter && starterContext
+      ? starterContext.examples.filter((e) => e.category === activeStarter)
+      : [];
 
   /** 仅清空文本：普通模式取消 starter 高亮，releaseMode 保留版本栏（reducer "text" 语义）。 */
   const clearText = () => {
@@ -280,8 +336,11 @@ export function HeroComposer({
             <div className="inline-flex items-center gap-1">
               <div className="inline-flex items-center gap-1.5 pl-2 rounded-full border border-zinc-800 bg-zinc-950/60">
                 <FolderGit2 className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                {selectedRepoId === "__all__" && repos.length > 0 && (
+                  <span className="text-[10px] font-medium text-indigo-300">{t("projects.targetLabel")}:</span>
+                )}
                 <select
-                  value={repo?.id ?? selectedRepoId}
+                  value={repo?.id ?? ""}
                   onChange={(e) => onSelectRepo(e.target.value)}
                   aria-label={t("header.repoSelect")}
                   className="bg-transparent py-1 pr-2 text-xs text-zinc-200 max-w-[190px] rounded-full"
@@ -527,6 +586,25 @@ export function HeroComposer({
               {t("composer.starter.clear")}
             </button>
           )}
+        </div>
+      )}
+
+      {repo && activeExamples.length > 0 && (
+        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-3 py-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-zinc-400 mr-1">
+            {t("composer.examples.label").replace("{repo}", repo.name)}:
+          </span>
+          {activeExamples.map((ex) => (
+            <button
+              key={ex.id}
+              type="button"
+              onClick={() => applyStarterExample(ex)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-[11px] text-indigo-200 transition"
+            >
+              <Sparkles className="w-3 h-3 text-indigo-400 shrink-0" aria-hidden="true" />
+              <span>{locale === "zh" ? ex.labelZh : ex.labelEn}</span>
+            </button>
+          ))}
         </div>
       )}
     </section>

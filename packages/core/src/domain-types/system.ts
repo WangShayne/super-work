@@ -20,8 +20,26 @@ export interface NotificationConfig {
   publicBaseUrl?: string;
   actionSecret?: string;
   githubWebhookSecret?: string;
+  gitlabWebhookSecret?: string;
   actionTtlMinutes?: number;
 }
+
+export interface GitLabHostConnection {
+  id: string;
+  name: string;
+  /** Base URL such as 'https://gitlab.company.internal' or 'https://gitlab.com'. */
+  hostUrl: string;
+  /** Personal / Project / Group Access Token (masked in public API responses). */
+  accessToken?: string;
+  /** Allow self-signed TLS certificates on intranet GitLab instances. */
+  insecureTls?: boolean;
+  enabled: boolean;
+}
+
+export type PublicGitLabHostConnection = Omit<GitLabHostConnection, "accessToken"> & {
+  hasAccessToken: boolean;
+  maskedAccessToken?: string;
+};
 
 export interface DoctorCheckItem {
   id: string;
@@ -108,7 +126,22 @@ export interface WorktreeGcResult {
   timestamp: string;
 }
 
-export type CliToolId = "claude" | "codex" | "opencode" | "gemini" | "gh" | "git" | "bun";
+export type CliToolId =
+  | "claude"
+  | "codex"
+  | "opencode"
+  | "gemini"
+  | "dsh"
+  | "grok"
+  | "pi"
+  | "qwen"
+  | "aider"
+  | "goose"
+  | "kimi"
+  | "cursor"
+  | "gh"
+  | "git"
+  | "bun";
 
 export interface DetectedCliTool {
   id: CliToolId;
@@ -160,6 +193,8 @@ export interface SystemSetupConfig {
   implementModelId?: string;
   /** 'auto' or a ModelProfile id. */
   reviewModelId?: string;
+  /** Self-hosted or cloud GitLab instance connections shared across repositories on the same host. */
+  gitlabConnections?: GitLabHostConnection[];
   notifications?: NotificationConfig;
   updatedAt: string;
 }
@@ -177,8 +212,10 @@ export interface PublicSetupStatus {
     | "geminiProfile"
     | "apiWorkerProfile"
     | "modelProfiles"
+    | "gitlabConnections"
   > & {
     modelProfiles?: PublicModelProfile[];
+    gitlabConnections?: PublicGitLabHostConnection[];
     claudeProfile?: PublicEngineProfile<EngineModelProfile>;
     codexProfile?: PublicEngineProfile<EngineModelProfile>;
     opencodeProfile?: PublicEngineProfile<EngineModelProfile>;
@@ -186,13 +223,18 @@ export interface PublicSetupStatus {
     apiWorkerProfile?: PublicEngineProfile<ApiWorkerProfile>;
     hasApiKey: boolean;
     maskedApiKey?: string;
-    notifications?: Omit<NotificationConfig, "webhookSecret" | "actionSecret" | "githubWebhookSecret"> & {
+    notifications?: Omit<
+      NotificationConfig,
+      "webhookSecret" | "actionSecret" | "githubWebhookSecret" | "gitlabWebhookSecret"
+    > & {
       hasWebhookSecret: boolean;
       maskedWebhookSecret?: string;
       hasActionSecret: boolean;
       maskedActionSecret?: string;
       hasGithubWebhookSecret: boolean;
       maskedGithubWebhookSecret?: string;
+      hasGitlabWebhookSecret?: boolean;
+      maskedGitlabWebhookSecret?: string;
     };
   };
   scanReport: CliScanReport;

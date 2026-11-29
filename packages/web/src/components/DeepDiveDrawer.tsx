@@ -43,6 +43,7 @@ interface DeepDiveDrawerProps {
   /** Peer model profiles offered by the steer bar's model picker (ready ones only). */
   modelProfiles?: PublicModelProfile[];
   liveEvents: LiveEventLogEntry[];
+  eventRevision?: number;
   sseConnected?: boolean;
   onClose: () => void;
   onSelectTicket?: (ticketId: string) => void;
@@ -61,6 +62,7 @@ export function DeepDiveDrawer({
   repo,
   modelProfiles = [],
   liveEvents,
+  eventRevision = 0,
   sseConnected = false,
   onClose,
   onSelectTicket,
@@ -130,7 +132,7 @@ export function DeepDiveDrawer({
     return () => {
       cancelled = true;
     };
-  }, [ticketId, liveEvents.length]);
+  }, [ticketId, eventRevision]);
 
   useEffect(() => {
     if (!ticketId) return;

@@ -87,6 +87,7 @@ export function toPublicSetupStatus(
   const {
     llmApiKey,
     modelProfiles,
+    gitlabConnections,
     notifications,
     claudeProfile,
     codexProfile,
@@ -99,7 +100,8 @@ export function toPublicSetupStatus(
     ...DEFAULT_NOTIFICATION_CONFIG,
     ...(notifications ?? {}),
   };
-  const { webhookSecret, actionSecret, githubWebhookSecret, ...notifRest } = mergedNotifs;
+  const { webhookSecret, actionSecret, githubWebhookSecret, gitlabWebhookSecret, ...notifRest } =
+    mergedNotifs;
   return {
     initialized: cfg.initialized,
     activeLlmProvider,
@@ -107,6 +109,11 @@ export function toPublicSetupStatus(
       ...rest,
       // v1.8.1: raw apiKey never leaves the server; profiles carry hasApiKey/maskedApiKey/ready.
       modelProfiles: (modelProfiles ?? []).map((p) => toPublicModelProfile(p, scanReport)),
+      gitlabConnections: (gitlabConnections ?? []).map(({ accessToken, ...connRest }) => ({
+        ...connRest,
+        hasAccessToken: Boolean(accessToken?.trim()),
+        ...(maskApiKey(accessToken) ? { maskedAccessToken: maskApiKey(accessToken) } : {}),
+      })),
       ...(claudeProfile ? { claudeProfile: maskProfile(claudeProfile) } : {}),
       ...(codexProfile ? { codexProfile: maskProfile(codexProfile) } : {}),
       ...(opencodeProfile ? { opencodeProfile: maskProfile(opencodeProfile) } : {}),
@@ -123,6 +130,8 @@ export function toPublicSetupStatus(
         maskedActionSecret: maskApiKey(actionSecret),
         hasGithubWebhookSecret: Boolean(githubWebhookSecret?.trim()),
         maskedGithubWebhookSecret: maskApiKey(githubWebhookSecret),
+        hasGitlabWebhookSecret: Boolean(gitlabWebhookSecret?.trim()),
+        maskedGitlabWebhookSecret: maskApiKey(gitlabWebhookSecret),
       },
     },
     scanReport,

@@ -487,6 +487,8 @@ export function initializeSqliteSchema(db: Database): void {
   ensureColumn(db, existingRepoCols, "repos", "hooks_json", "TEXT");
   // Explicit autonomy preset only (NULL for legacy rows): autonomous auto-release must never be inferred.
   ensureColumn(db, existingRepoCols, "repos", "autonomy_preset", "TEXT");
+  ensureColumn(db, existingRepoCols, "repos", "gitlab_project_path", "TEXT");
+  ensureColumn(db, existingRepoCols, "repos", "gitlab_host_url", "TEXT");
 
   const ticketCols = db.query("PRAGMA table_info(tickets)").all() as Array<{ name: string }>;
   const existingCols = new Set(ticketCols.map((c) => c.name));

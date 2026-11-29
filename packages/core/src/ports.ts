@@ -435,6 +435,11 @@ export interface StateStore {
   upsertRepo(repo: RepoConfig): Promise<void>;
   getRepo(id: string): Promise<RepoConfig | null>;
   listRepos(): Promise<RepoConfig[]>;
+  deleteRepo?(id: string): Promise<{
+    deleted: boolean;
+    deletedTickets: number;
+    artifactUris: string[];
+  }>;
 
   // Triggers & Threads
   saveTrigger(trigger: Trigger): Promise<void>;

@@ -4,7 +4,7 @@
 
 # `super-work` 架构设计与核心契约
 
-基于 DeepSeek Harness 团队《*Super-agent 设计探索：迈向更自主的 Agent 系统*》的核心思想，本文档定义 `super-work`（`v1.8.3`）的双基座总体拓扑、工单阶段状态机、八大核心契约与版本演进脉络。
+基于 DeepSeek Harness 团队《*Super-agent 设计探索：迈向更自主的 Agent 系统*》的核心思想，本文档定义 `super-work`（`v1.8.5`）的双基座总体拓扑、工单阶段状态机、八大核心契约与版本演进脉络。
 
 > **核心设计公理**：AI 辅助研发的主要瓶颈是**人类的注意力带宽**而非单轮模型推理能力。`super-work` 将常驻轻量的分诊监督控制面与沙箱隔离的编码执行面彻底解耦，所有外部写副作用均须通过确定性质量门禁与幂等的 `Transactional Outbox` 受控释放。
 
@@ -15,7 +15,7 @@
 1. [系统总体拓扑 —— 双基座（Dual-Harness）架构](#1-系统总体拓扑--双基座dual-harness架构)
 2. [工单阶段流水线状态机](#2-工单阶段流水线状态机)
 3. [八大核心架构契约](#3-八大核心架构契约)
-4. [版本演进志（`v0.4` → `v1.8.3`）](#4-版本演进志v04--v183)
+4. [版本演进志（`v0.4` → `v1.8.5`）](#4-版本演进志v04--v185)
 
 ---
 
@@ -175,7 +175,7 @@ stateDiagram-v2
 
 ---
 
-## 4. 版本演进志（`v0.4` → `v1.8.3`）
+## 4. 版本演进志（`v0.4` → `v1.8.5`）
 
 - **`v0.4.0 – v0.9.0`（编排内核与生态奠基）**：落地双通道 `Transactional Outbox`（`--no-ff` 本地合入 + 一键 `git revert -m 1` 与 GitHub PR 自动返修）、`super-work.json` 工程契约、自进化 Playbook 与 FTS5 Casebook、定时巡航、Arena 双引擎竞速、自适应 Epic 重规划、OS Seatbelt/`bwrap` 硬沙箱、CDP 视觉门禁、阶段快照、交互式 DAG Studio、双向签名 Webhook 与零外部 SDK 原生 MCP 服务。
 - **`v1.0.0`（GA 模块化拆分与行级审查台）**：将内核子域拆分为 `packages/core/src/kernel/*` 协调器；上线 `0–100` `evaluateTicketRisk` 风险门禁、行级锚定审查工作台（`ticket_review_comments`）、3-Way 语义冲突消解器、`StageSpan` 耗时瀑布流、`SystemDoctor`、`VACUUM INTO` 热备与可组合任务蓝图。
@@ -190,3 +190,5 @@ stateDiagram-v2
 - **`v1.8.1`（统一平级大模型池与对称驱动）**：落地 CLI 与 API 平级 `ModelProfile` 注册表（`ModelRegistryStudio`）、控制面与执行面对称调度（`ApiWorkerDriver`）、CLI 按次中转网关注入、`POST /api/setup/test-model`、安全删除回退及单任务 `preferredModelId` 指定。
 - **`v1.8.2`（双基座清晰化、一键智能搭配与 `/models` 实时发现）**：推出角色优先 `ModelRoleBoard`、一键推荐搭配、纯函数反模式顾问 `modelAdvisor`、渐进式 CLI 中转折叠，以及上游 `/models` 与 `/model` 实时模型拉取（`POST /api/setup/models`、`FetchedModelPicker`）。
 - **`v1.8.3`（可取消快捷模板、可视化实时执行流与直接自举发版）**：实现纯函数快捷胶囊状态机 `starterComposer`（二次点击取消/跨模板切换/清空）、服务端 `LiveEventBuffer` SSE 重连回放、结构化 `liveStream` 解析与首页/抽屉 `LiveExecutionFeed`（阶段感知状态徽标 + 抽屉顶部内嵌 `NeedsYouCard`）、路由与 Worker `git push` 副作用对齐、零工单直接发版里程碑、`POST /api/milestones/:id/cancel`、首页待发布卡片完整发版开关，以及 `direct_main` 回溯 `origin/<base>` 无损 Squash。
+- **`v1.8.4`（全权自动发版、图形化目录选择与远端推送后关单）**：新增本地仓库可视化目录选择器（`PathPickerField`）与远端仓库鉴权校验拉取（`RemoteRepoPanel`）、全权模式自动补丁发版协调器，以及严格绑定远端 `git push` 成功的自动关闭 Issue 闭环。
+- **`v1.8.5`（多项目指挥舱、12 款主流 CLI、自建私有 GitLab 与精益提速）**：上线多项目胶囊栏 `ProjectCapsuleBar`（`全部项目` 总览 + 按锁文件自动初始化 `node_modules`）、仓库感知快捷示例胶囊（`GET /api/repos/:id/starter-context`）、12 款内置主流编码 CLI（`claude`/`codex`/`opencode`/`gemini`/`dsh`/`grok`/`pi`/`qwen`/`aider`/`goose`/`kimi`/`cursor`）+ 自定义 `custom` CLI 模板、自建私有 GitLab 共享连接全生命周期（多级子组拉取、Issue 轮询、`POST /api/webhooks/gitlab`、提 MR 与推送后关单）、`lean` 精益提速流水线（`implement -> review -> rebase`）、SSE 重连与单调 `eventRevision` 状态同步修复，以及安全移除仓库 `DELETE /api/repos/:id`。

@@ -19,6 +19,7 @@ import {
   GeminiCliDriver,
   GhCliPollingSource,
   GhOutboxExecutor,
+  GitLabPollingSource,
   GitWorktreeProvider,
   MockWorkerDriver,
   MutableControlPlaneLLM,
@@ -29,6 +30,7 @@ import {
   WorktreePreviewManager,
   assertSafeHostBinding,
   buildControlPlaneLLMFromSetup,
+  createMainstreamCliDrivers,
   resolveSmartDataDir,
   rotateDaemonLogIfNeeded,
   runGit,
@@ -48,6 +50,7 @@ export interface StartedDaemon {
   kernel: SuperWorkKernel;
   stateStore: SqliteStateStore;
   ghPoller: GhCliPollingSource;
+  gitlabPoller: GitLabPollingSource;
   notificationDispatcher: NotificationDispatcher;
   stop: () => Promise<void>;
 }
@@ -102,6 +105,17 @@ export async function startDaemon(options?: {
     new CodexDriver(),
     new OpenCodeDriver(),
     new GeminiCliDriver(),
+    ...createMainstreamCliDrivers(() =>
+      stateStore
+        .getSystemSetting<SystemSetupConfig>("setup_config")
+        .then((cfg) =>
+          Boolean(
+            cfg?.modelProfiles?.some(
+              (p) => p.enabled !== false && p.kind === "cli" && p.cliEngine === "custom" && p.cliCommand?.trim(),
+            ),
+          ),
+        ),
+    ),
     new ApiWorkerDriver(() =>
       // v1.8.1: 'api' is available when ANY enabled API ModelProfile (or the legacy profile) is usable.
       stateStore.getSystemSetting<SystemSetupConfig>("setup_config").then(pickUsableApiWorkerProfile),
@@ -141,13 +155,18 @@ export async function startDaemon(options?: {
           },
         });
 
+  const getGitlabConnections = () =>
+    stateStore
+      .getSystemSetting<SystemSetupConfig>("setup_config")
+      .then((cfg) => cfg?.gitlabConnections ?? []);
+
   kernel = new SuperWorkKernel({
     stateStore,
     artifactStore,
     workspace,
     llm: mutableLlm,
     drivers,
-    outboxExecutor: new GhOutboxExecutor(workspace),
+    outboxExecutor: new GhOutboxExecutor(workspace, "gh", getGitlabConnections),
     previewProvider,
     selfHostRunner,
     dataDir,
@@ -211,6 +230,7 @@ export async function startDaemon(options?: {
   });
 
   const ghPoller = new GhCliPollingSource(kernel);
+  const gitlabPoller = new GitLabPollingSource(kernel, getGitlabConnections);
   const recovery = await kernel.recoverInterruptedRuns();
   if (recovery.recoveredTickets > 0 || recovery.requeuedOutbox > 0) {
     console.log(
@@ -220,6 +240,7 @@ export async function startDaemon(options?: {
   kernel.start();
   if (!isCanaryMode) {
     ghPoller.start();
+    gitlabPoller.start();
     // After a self-host hot reload the new daemon picks up work merged by its predecessor and releases it.
     // Never in the canary probe subprocess: it must not push anything.
     setTimeout(() => {
@@ -237,13 +258,14 @@ export async function startDaemon(options?: {
   const stop = async () => {
     detachNotifications();
     ghPoller.stop();
+    gitlabPoller.stop();
     await kernel.stop();
     server.stop(true);
     stateStore.close();
   };
   stopDaemonFn = stop;
 
-  return { server, kernel, stateStore, ghPoller, notificationDispatcher, stop };
+  return { server, kernel, stateStore, ghPoller, gitlabPoller, notificationDispatcher, stop };
 }
 
 if (import.meta.main) {

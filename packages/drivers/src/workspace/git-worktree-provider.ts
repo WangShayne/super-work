@@ -12,7 +12,7 @@ import { analyzeRepoSymbolImpact, verifyHotspotParityImpl } from "./symbol-graph
 import { buildSurgicalContextPackImpl, scanCodeHotspotsImpl } from "./surgical-context-builder.ts";
 import { runGit, readPorcelainEntries, type GitCommandResult } from "./git-command-runner.ts";
 import type { GitWorkspaceContext, ImplArgs, BrowserCheckRunner } from "./git-workspace-context.ts";
-import { linkRepoNodeModulesImpl } from "./git-node-modules-links.ts";
+import { ensureRepoNodeModulesImpl, linkRepoNodeModulesImpl } from "./git-node-modules-links.ts";
 import { runVerificationCommandsImpl, runSmokeCheckImpl } from "./git-verification-runner.ts";
 import { prepareThreeWayConflictWorkspaceImpl, mergeBranchToBaseImpl, revertMergedCommitImpl } from "./git-pr-merge-ops.ts";
 import { getChangedFilesSinceImpl, revertPathsToCommitImpl, captureWorktreeCheckpointImpl, restoreWorktreeCheckpointImpl, cleanupTicketCheckpointsImpl, listCheckpointRefsImpl, deleteGitRefImpl } from "./git-conflict-checkpoints.ts";
@@ -131,6 +131,9 @@ export class GitWorktreeProvider implements WorkspaceProvider {
     // Reuse existing worktree cleanly across stages
     try {
       await access(join(worktreePath, ".git"));
+      if ((repo.setupCommands ?? []).length === 0) {
+        await ensureRepoNodeModulesImpl(repo.rootPath);
+      }
       await this.linkRepoNodeModules(repo.rootPath, worktreePath);
       return { worktreePath, branchName };
     } catch {
@@ -174,9 +177,12 @@ export class GitWorktreeProvider implements WorkspaceProvider {
       await runGit(["update-ref", this.worktreeBaseRef(worktreePath), "HEAD"], worktreePath);
     }
 
+    const setupCommands = (repo.setupCommands ?? []).map((c) => c.trim()).filter(Boolean);
+    if (setupCommands.length === 0) {
+      await ensureRepoNodeModulesImpl(repo.rootPath);
+    }
     await this.linkRepoNodeModules(repo.rootPath, worktreePath);
 
-    const setupCommands = (repo.setupCommands ?? []).map((c) => c.trim()).filter(Boolean);
     if (setupCommands.length > 0) {
       const setupRes = await this.runVerificationCommands(worktreePath, setupCommands, 120);
       if (!setupRes.ok) {

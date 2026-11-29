@@ -45,6 +45,7 @@ import {
   syncMilestonesOp,
 } from "./kernel/milestone-coordinator.ts";
 import { type PushRepoBaseBranchResult, pushRepoBaseBranchOp } from "./kernel/repo-push-coordinator.ts";
+import { type DeleteRepoKernelResult, deleteRepoOp } from "./kernel/repo-delete-coordinator.ts";
 import {
   exportRepoKnowledgeBundle as exportRepoKnowledgeBundleOp,
   importRepoKnowledgeBundle as importRepoKnowledgeBundleOp,
@@ -1076,5 +1077,13 @@ export class SuperWorkKernel {
     bundle: RepoKnowledgeBundle,
   ): Promise<ImportKnowledgeBundleResult> {
     return importRepoKnowledgeBundleOp(this.coordinatorCtx(), repoId, bundle);
+  }
+
+  notifyRepoUpdated(repo: RepoConfig): void {
+    this.emitEvent({ type: "repo_updated", repo, timestamp: nowIso() });
+  }
+
+  async deleteRepo(repoId: string): Promise<DeleteRepoKernelResult | null> {
+    return deleteRepoOp(this.coordinatorCtx(), repoId);
   }
 }

@@ -1,4 +1,4 @@
-export type PipelineTemplateId = "fast" | "standard" | "strict";
+export type PipelineTemplateId = "fast" | "lean" | "standard" | "strict";
 
 export type StageKind = "plan" | "spec_test" | "implement" | "review" | "rebase";
 
@@ -20,7 +20,15 @@ export type TicketStatus =
   | "failed"
   | "cancelled";
 
-export type TriggerSource = "web" | "github_issue" | "github_pr" | "github_ci" | "cli";
+export type TriggerSource =
+  | "web"
+  | "github_issue"
+  | "github_pr"
+  | "github_ci"
+  | "gitlab_issue"
+  | "gitlab_mr"
+  | "gitlab_ci"
+  | "cli";
 
 export type DeliveryChannel = "auto_pr_or_branch" | "local_merge" | "github_pr";
 

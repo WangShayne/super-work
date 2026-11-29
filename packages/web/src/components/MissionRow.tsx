@@ -70,6 +70,7 @@ function StagePipeline({ stage }: { stage: Ticket["currentStage"] }) {
 
 interface MissionRowProps {
   ticket: Ticket;
+  repoName?: string;
   events: LiveEventLogEntry[];
   sseConnected: boolean;
   defaultExpanded?: boolean;
@@ -78,6 +79,7 @@ interface MissionRowProps {
 
 export function MissionRow({
   ticket: tk,
+  repoName,
   events,
   sseConnected,
   defaultExpanded = false,
@@ -103,7 +105,14 @@ export function MissionRow({
       >
         <StatusIndicator phase={phase} label={phaseLabel} />
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="text-sm font-medium text-zinc-100 break-words">{tk.title}</div>
+          <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-zinc-100 break-words">
+            {repoName && (
+              <span className="shrink-0 px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700/80 text-[10px] font-mono text-emerald-300">
+                {repoName}
+              </span>
+            )}
+            <span>{tk.title}</span>
+          </div>
           {working && latest && (
             <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-zinc-400">
               {latest.category && (

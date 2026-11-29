@@ -12,16 +12,19 @@ export interface ReleaseMeta {
   tag?: string;
 }
 
-const ISSUE_THREAD_KEY = /^gh:[^:]+:issue:(\d+)$/;
+const ISSUE_THREAD_KEY = /^(?:gh:[^:]+|github|gl:[^:]+|gitlab):issue:(\d+)$/;
 
-/** Resolve the linked GitHub Issue: ticket field → source trigger → thread key (legacy tickets). */
+/** Resolve the linked GitHub/GitLab Issue: ticket field → source trigger → thread key. */
 export async function resolveTicketGithubIssueNumber(
   ctx: KernelCoordinatorContext,
   ticket: Ticket,
 ): Promise<number | undefined> {
   if (typeof ticket.githubIssueNumber === "number") return ticket.githubIssueNumber;
   const trigger = await ctx.stateStore.getTrigger(ticket.sourceTriggerId).catch(() => null);
-  if (trigger?.source === "github_issue" && typeof trigger.payload?.issueNumber === "number") {
+  if (
+    (trigger?.source === "github_issue" || trigger?.source === "gitlab_issue") &&
+    typeof trigger.payload?.issueNumber === "number"
+  ) {
     return trigger.payload.issueNumber;
   }
   const thread = await ctx.stateStore.getThread(ticket.threadId).catch(() => null);
@@ -68,7 +71,7 @@ export async function closePushedGithubIssuesOp(
   candidates: IssueCandidate[],
   releaseMeta?: ReleaseMeta,
 ): Promise<number[]> {
-  if (!Boolean(repo.githubRepo) || candidates.length === 0) return [];
+  if ((!repo.githubRepo && !repo.gitlabProjectPath) || candidates.length === 0) return [];
 
   const byIssue = new Map<number, IssueCandidate[]>();
   for (const c of candidates) byIssue.set(c.issueNumber, [...(byIssue.get(c.issueNumber) ?? []), c]);
@@ -106,7 +109,13 @@ export async function closePushedGithubIssuesOp(
   const closed: number[] = [];
   for (const { entry, group } of queued) {
     const latest = await ctx.stateStore.getOutboxEntry(entry.id);
-    if (latest?.status !== "sent" || latest.resultPayload?.mode !== "github_issue_closed") continue;
+    const closedMode = latest?.resultPayload?.mode;
+    if (
+      latest?.status !== "sent" ||
+      (closedMode !== "github_issue_closed" && closedMode !== "gitlab_issue_closed")
+    ) {
+      continue;
+    }
     closed.push(Number(entry.payload.number));
     for (const { ticket } of group) {
       const fresh = (await ctx.stateStore.getTicket(ticket.id)) ?? ticket;

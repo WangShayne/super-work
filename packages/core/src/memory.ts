@@ -210,6 +210,25 @@ export class MemoryManager {
 
     sections.push(`\n## Stage Instructions (${stage})`);
     sections.push(stageInstructionFor(stage));
+    if (
+      stage === "implement" &&
+      (ticket.template === "lean" || ticket.template === "fast") &&
+      !ticket.inlineMemory.planSummary
+    ) {
+      sections.push(
+        `INLINE PLAN-FIRST: No separate plan stage ran. Briefly map target files and edge cases in 3-5 bullets, then implement directly in this turn without broad repository-wide exploration.`,
+      );
+    }
+    if (stage === "implement" && verificationCommands && verificationCommands.length > 0) {
+      sections.push(
+        `AVOID DUPLICATE FULL BUILDS: super-work runs \`${verificationCommands.join(" && ")}\` automatically right after your turn. Inside your turn, run ONLY fast targeted unit tests for the specific file(s) you touched (plus quick typecheck if needed); skip full-repo test suites and production bundler builds unless debugging a build error.`,
+      );
+    }
+    if (stage === "review" && opts.reviewEvidence) {
+      sections.push(
+        `FOCUSED DIFF REVIEW: Authoritative diff stats and gate results are already provided above. Inspect \`git diff ${opts.reviewEvidence.baseBranch}...HEAD\` and the touched files directly instead of crawling unrelated directories or re-running full workspace builds.`,
+      );
+    }
     if (stage === "review" && opts.reviewEvidence?.refactorParity?.exportsPreserved && opts.reviewEvidence.gatePassed) {
       sections.push(
         `SAFE-REFACTOR FAST REVIEW: AST export parity and the verification gate already passed. Treat purely moved declarations as pre-verified; do a focused spot-check (<180s) on behavioral equivalence, edge-case error handling, circular imports, and missing re-exports instead of reading every moved file line by line.`,

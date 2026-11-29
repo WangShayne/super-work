@@ -105,6 +105,7 @@ const STAGE_LABELS: Record<StageKind, { zh: string; en: string }> = {
 
 const TEMPLATE_LABELS: Record<PipelineTemplateId, { zh: string; en: string }> = {
   fast: { zh: "fast · 快速修复", en: "fast" },
+  lean: { zh: "lean · 精益审查", en: "lean" },
   standard: { zh: "standard · 标准流程", en: "standard" },
   strict: { zh: "strict · 严格门禁", en: "strict" },
 };
@@ -176,6 +177,24 @@ export function formatEngineDisplayName(engine: EnginePreference, locale: Locale
       return "OpenCode";
     case "gemini":
       return "Gemini CLI";
+    case "dsh":
+      return "DeepSeek Harness";
+    case "grok":
+      return "Grok Build";
+    case "pi":
+      return "Pi Agent";
+    case "qwen":
+      return "Qwen Code";
+    case "aider":
+      return "Aider";
+    case "goose":
+      return "Goose";
+    case "kimi":
+      return "Kimi CLI";
+    case "cursor":
+      return "Cursor Agent";
+    case "custom":
+      return locale === "zh" ? "自定义 CLI" : "Custom CLI";
     case "api":
       return locale === "zh" ? "API 直连 Worker" : "API Worker";
     case "mock":
@@ -195,6 +214,11 @@ export function formatLlmProviderDisplay(rawProvider: string | undefined, locale
   }
   if (rawProvider.startsWith("cli:codex")) {
     return rawProvider.includes("(") ? rawProvider.replace("cli:codex", "Codex CLI ") : "Codex CLI";
+  }
+  if (rawProvider.startsWith("cli:dsh")) {
+    return rawProvider.includes("(")
+      ? rawProvider.replace("cli:dsh", "DeepSeek Harness ")
+      : "DeepSeek Harness";
   }
   if (rawProvider.startsWith("deepseek:")) {
     return `DeepSeek (${rawProvider.slice("deepseek:".length)})`;

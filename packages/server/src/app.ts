@@ -51,6 +51,8 @@ function resolveEventTarget(
   switch (event.type) {
     case "repo_updated":
       return { repoId: event.repo.id };
+    case "repo_deleted":
+      return { repoId: event.repoId };
     case "playbook_updated":
       return { repoId: event.repoId, ticketId: event.entry?.sourceTicketId };
     case "routine_updated":

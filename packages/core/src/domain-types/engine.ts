@@ -1,6 +1,21 @@
 export type OperatingMode = "off" | "observe" | "auto";
 
-export type WorkerEngineId = "claude" | "codex" | "opencode" | "gemini" | "api" | "mock";
+export type CliEngineId =
+  | "claude"
+  | "codex"
+  | "opencode"
+  | "gemini"
+  | "dsh"
+  | "grok"
+  | "pi"
+  | "qwen"
+  | "aider"
+  | "goose"
+  | "kimi"
+  | "cursor"
+  | "custom";
+
+export type WorkerEngineId = CliEngineId | "api" | "mock";
 
 export type EnginePreference = WorkerEngineId | "auto";
 
@@ -28,8 +43,6 @@ export interface ApiWorkerProfile {
 // --- v1.8.1 Unified peer ModelProfile registry (CLI + API on equal footing) ---
 export type ModelProfileKind = "cli" | "api";
 
-export type CliEngineId = "claude" | "codex" | "opencode" | "gemini";
-
 export type ApiModelProtocol = "deepseek" | "openai" | "anthropic" | "ollama";
 
 export interface ModelProfile {
@@ -37,6 +50,10 @@ export interface ModelProfile {
   name: string;
   kind: ModelProfileKind;
   cliEngine?: CliEngineId;
+  /** Executable binary name or absolute path when cliEngine === 'custom'. */
+  cliCommand?: string;
+  /** Space-separated argv template when cliEngine === 'custom' (supports {prompt}, {model}, {cwd}, {stage}). */
+  cliArgsTemplate?: string;
   apiProtocol?: ApiModelProtocol;
   baseUrl?: string;
   model?: string;
@@ -68,6 +85,8 @@ export type PublicModelProfile = Omit<ModelProfile, "apiKey"> & {
   maskedApiKey?: string;
   ready: boolean;
   readyDetail?: string;
+  /** True/false for CLI profiles scanned against the host PATH; undefined for API profiles. */
+  installed?: boolean;
 };
 
 /** Profile with the raw apiKey replaced by presence flag + masked tail (safe for API responses). */

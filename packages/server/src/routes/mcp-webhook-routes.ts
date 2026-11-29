@@ -2,7 +2,9 @@ import serverPkg from "../../package.json";
 import {
   handleMcpJsonRpcMessage,
   parseGithubWebhookEvent,
+  parseGitlabWebhookEvent,
   verifyActionToken,
+  verifyGitlabWebhookToken,
   verifyWebhookHmacSha256,
 } from "@super-work/core";
 import type {
@@ -607,6 +609,45 @@ export function registerMcpWebhookRoutes(ctx: ServerRouteContext): void {
 
     const repos = await stateStore.listRepos();
     const parsed = parseGithubWebhookEvent(eventName, payload, repos, c.req.query("repoId"));
+    if (!parsed.trigger) {
+      return c.json({ ok: true, ignored: true, reason: parsed.ignoredReason }, 200);
+    }
+    const result = await kernel.ingestTrigger(parsed.trigger);
+    void kernel.tick();
+    return c.json({ ok: true, repoId: parsed.matchedRepo?.id, result }, 202);
+  });
+
+  app.post("/api/webhooks/gitlab", async (c) => {
+    const rawBody = await c.req.text();
+    const savedSetup = await stateStore.getSystemSetting<SystemSetupConfig>("setup_config");
+    const gitlabSecret =
+      savedSetup?.notifications?.gitlabWebhookSecret?.trim() ||
+      process.env.SUPER_WORK_GITLAB_WEBHOOK_SECRET?.trim() ||
+      process.env.GITLAB_WEBHOOK_SECRET?.trim() ||
+      "";
+    if (gitlabSecret) {
+      const tokenHeader = c.req.header("x-gitlab-token") ?? c.req.header("X-Gitlab-Token");
+      if (!verifyGitlabWebhookToken(tokenHeader, gitlabSecret)) {
+        return c.json({ error: "Invalid GitLab webhook token" }, 401);
+      }
+    }
+
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(rawBody) as Record<string, unknown>;
+    } catch {
+      return c.json({ error: "Invalid JSON payload" }, 400);
+    }
+
+    const eventHeader =
+      c.req.header("x-gitlab-event") ?? c.req.header("X-Gitlab-Event") ?? "";
+    const repos = await stateStore.listRepos();
+    const parsed = parseGitlabWebhookEvent(
+      eventHeader,
+      payload,
+      repos,
+      c.req.query("repoId"),
+    );
     if (!parsed.trigger) {
       return c.json({ ok: true, ignored: true, reason: parsed.ignoredReason }, 200);
     }

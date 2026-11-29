@@ -1,7 +1,114 @@
 import { existsSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, readlink, rm, symlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { buildSanitizedWorkerEnv } from "../sandbox/os-sandbox.ts";
 import { runGit } from "./git-command-runner.ts";
+
+const repoInstallLocks = new Map<string, Promise<void>>();
+
+function hasDeclaredDeps(pkg: Record<string, unknown>): boolean {
+  for (const key of ["dependencies", "devDependencies", "optionalDependencies", "workspaces"]) {
+    const val = pkg[key];
+    if (Array.isArray(val) && val.length > 0) return true;
+    if (val && typeof val === "object" && Object.keys(val as Record<string, unknown>).length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function detectRepoInstallCommand(
+  repoAbs: string,
+  whichFn: (bin: string) => string | null = (bin) => Bun.which(bin),
+): string[][] {
+  if (existsSync(join(repoAbs, "pnpm-lock.yaml")) && whichFn("pnpm")) {
+    return [
+      ["pnpm", "install", "--frozen-lockfile"],
+      ["pnpm", "install"],
+    ];
+  }
+  if (existsSync(join(repoAbs, "yarn.lock")) && whichFn("yarn")) {
+    return [
+      ["yarn", "install", "--frozen-lockfile"],
+      ["yarn", "install"],
+    ];
+  }
+  if ((existsSync(join(repoAbs, "bun.lock")) || existsSync(join(repoAbs, "bun.lockb"))) && whichFn("bun")) {
+    return [
+      ["bun", "install", "--frozen-lockfile"],
+      ["bun", "install"],
+    ];
+  }
+  if (existsSync(join(repoAbs, "package-lock.json")) && whichFn("npm")) {
+    return [
+      ["npm", "ci", "--no-audit", "--no-fund"],
+      ["npm", "install", "--no-audit", "--no-fund"],
+    ];
+  }
+  if (whichFn("npm")) {
+    return [["npm", "install", "--no-audit", "--no-fund"]];
+  }
+  if (whichFn("bun")) {
+    return [["bun", "install"]];
+  }
+  return [];
+}
+
+/**
+ * Auto-bootstrap root `node_modules` once on the base repository when `package.json`
+ * declares dependencies, `node_modules/` is gitignored, and `node_modules/` is absent.
+ * Serialized per repo root so parallel worktree dispatches never collide.
+ */
+export async function ensureRepoNodeModulesImpl(repoRoot: string): Promise<void> {
+  const repoAbs = resolve(repoRoot);
+  if (existsSync(join(repoAbs, "node_modules"))) return;
+  const pkgPath = join(repoAbs, "package.json");
+  if (!existsSync(pkgPath)) return;
+
+  const existing = repoInstallLocks.get(repoAbs);
+  if (existing) {
+    await existing;
+    return;
+  }
+
+  const run = (async () => {
+    if (existsSync(join(repoAbs, "node_modules"))) return;
+    let pkg: Record<string, unknown>;
+    try {
+      pkg = JSON.parse(await readFile(pkgPath, "utf8")) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (!hasDeclaredDeps(pkg)) return;
+
+    const ignoredRes = await runGit(["check-ignore", "--no-index", "-q", "node_modules/"], repoAbs);
+    if (ignoredRes.exitCode !== 0) return;
+
+    const attempts = detectRepoInstallCommand(repoAbs);
+    for (const cmd of attempts) {
+      try {
+        const proc = Bun.spawn(cmd, {
+          cwd: repoAbs,
+          env: { ...buildSanitizedWorkerEnv({ engine: "verification", baseEnv: process.env }), CI: "true" },
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const exitCode = await proc.exited;
+        if (exitCode === 0 && existsSync(join(repoAbs, "node_modules"))) {
+          return;
+        }
+      } catch {
+        // Try fallback install command
+      }
+    }
+  })().finally(() => {
+    repoInstallLocks.delete(repoAbs);
+  });
+
+  repoInstallLocks.set(repoAbs, run);
+  await run;
+}
 
 export async function linkRepoNodeModulesImpl(repoRoot: string, worktreePath: string): Promise<void> {
   const repoAbs = resolve(repoRoot);

@@ -129,7 +129,7 @@ export function HistoryView({
         <div className="space-y-5">
           <Suspense fallback={null}>
             <MilestonePanel
-              repoId={selectedRepoId || undefined}
+              repoId={selectedRepoId && selectedRepoId !== "__all__" ? selectedRepoId : undefined}
               onInspectTicket={onInspectTicket}
               onRefreshParent={onRefresh}
             />

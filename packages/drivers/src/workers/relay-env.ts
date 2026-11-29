@@ -38,6 +38,55 @@ export function buildRelayEnv(
       if (apiKey) env.GEMINI_API_KEY = apiKey;
       if (baseUrl) env.GOOGLE_GEMINI_BASE_URL = baseUrl;
       break;
+    case "dsh":
+      if (apiKey) {
+        env.DEEPSEEK_API_KEY = apiKey;
+        env.OPENAI_API_KEY = apiKey;
+      }
+      if (baseUrl) {
+        env.DEEPSEEK_BASE_URL = baseUrl;
+        env.OPENAI_BASE_URL = baseUrl;
+      }
+      break;
+    case "grok":
+      if (apiKey) env.XAI_API_KEY = apiKey;
+      if (baseUrl) {
+        env.XAI_BASE_URL = baseUrl;
+        env.OPENAI_BASE_URL = baseUrl;
+      }
+      break;
+    case "qwen":
+      if (apiKey) {
+        env.DASHSCOPE_API_KEY = apiKey;
+        env.OPENAI_API_KEY = apiKey;
+      }
+      if (baseUrl) env.OPENAI_BASE_URL = baseUrl;
+      break;
+    case "kimi":
+      if (apiKey) {
+        env.MOONSHOT_API_KEY = apiKey;
+        env.KIMI_API_KEY = apiKey;
+        env.OPENAI_API_KEY = apiKey;
+      }
+      if (baseUrl) env.OPENAI_BASE_URL = baseUrl;
+      break;
+    case "cursor":
+      if (apiKey) env.CURSOR_API_KEY = apiKey;
+      if (baseUrl) env.OPENAI_BASE_URL = baseUrl;
+      break;
+    case "pi":
+    case "aider":
+    case "goose":
+    case "custom":
+      if (baseUrl) {
+        env.OPENAI_BASE_URL = baseUrl;
+        env.ANTHROPIC_BASE_URL = baseUrl;
+      }
+      if (apiKey) {
+        env.OPENAI_API_KEY = apiKey;
+        env.ANTHROPIC_API_KEY = apiKey;
+      }
+      break;
     default:
       return undefined;
   }

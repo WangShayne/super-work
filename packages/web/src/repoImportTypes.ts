@@ -5,6 +5,8 @@ export interface RepoGitMeta {
   isGitRepo: boolean;
   currentBranch?: string;
   githubRepo?: string;
+  gitlabProjectPath?: string;
+  gitlabHostUrl?: string;
 }
 export type RemoteGitAuth =
   | { mode: "system" }
@@ -34,6 +36,9 @@ export interface VerifyRemoteResponse {
   remoteUrl: string;
   repoName: string;
   githubRepo?: string;
+  gitlabProjectPath?: string;
+  gitlabHostUrl?: string;
+  matchedGitlabConnectionName?: string;
   defaultBranch?: string;
   branches: string[];
   latencyMs: number;

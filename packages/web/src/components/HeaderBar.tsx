@@ -1,4 +1,4 @@
-import { Clock, FolderGit2, Home, Languages, Plus, Settings } from "lucide-react";
+import { Clock, Home, Languages, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import webPkg from "../../package.json";
 import { useI18n, type TranslationKey } from "../i18n.tsx";
@@ -38,12 +38,10 @@ export function HeaderBar({
   historyCount,
   repos,
   selectedRepoId,
-  onSelectRepo,
   sseOffline,
   engineHealth,
   availableEngines,
   selfReload,
-  onOpenAddRepo,
   onOpenCommandPalette,
   onOpenEngineHealth,
 }: HeaderBarProps) {
@@ -148,40 +146,8 @@ export function HeaderBar({
           ))}
         </div>
 
-        {/* Right: compact repo pill (non-home only), ⌘K, language */}
+        {/* Right: ⌘K, language (project switching lives in ProjectCapsuleBar below header) */}
         <div className="flex items-center gap-2">
-          {activeTab !== "home" && (
-            <div className="flex items-center gap-1">
-              <div className="inline-flex items-center gap-1.5 pl-2 rounded-full border border-zinc-800 bg-zinc-900">
-                <FolderGit2 className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                <select
-                  value={activeRepo?.id ?? ""}
-                  onChange={(e) => onSelectRepo(e.target.value)}
-                  aria-label={t("header.repoSelect")}
-                  className="bg-transparent py-1 pr-2 text-xs text-zinc-200 max-w-[160px] rounded-full"
-                >
-                  {repos.length === 0 ? (
-                    <option value="">{t("header.noRepo")}</option>
-                  ) : (
-                    repos.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name} · {r.baseBranch}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenAddRepo}
-                title={t("header.registerRepoTitle")}
-                aria-label={t("header.registerRepoTitle")}
-                className="p-1.5 rounded-full border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 transition"
-              >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          )}
           <button
             type="button"
             onClick={onOpenCommandPalette}

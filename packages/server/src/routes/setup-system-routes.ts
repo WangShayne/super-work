@@ -22,12 +22,15 @@ import {
 import {
   type ApiWorkerProfileInput,
   type EngineProfileInput,
+  type GitLabConnectionInput,
   type ModelProfileInput,
   SetupValidationError,
   applyProfileDeletions,
   cleanApiWorkerProfile,
   cleanEngineProfile,
+  mergeGitlabConnections,
   mergeModelProfiles,
+  registerTestGitlabRoute,
   registerTestModelRoute,
   registerTestWorkerRoute,
   resetTrippedEngineHealth,
@@ -41,6 +44,7 @@ export function registerSetupSystemRoutes(ctx: ServerRouteContext): void {
   const { app, kernel, stateStore, scanner, notificationDispatcher, getActiveProviderName } = ctx;
   registerTestWorkerRoute(ctx);
   registerTestModelRoute(ctx);
+  registerTestGitlabRoute(ctx);
   registerListModelsRoute(ctx);
 
   /** 保存 setup_config、热切换控制面 LLM，并同步各仓库的首选引擎（configure 与 quick-start 共用）。 */
@@ -174,6 +178,8 @@ export function registerSetupSystemRoutes(ctx: ServerRouteContext): void {
       controlModelId?: string;
       implementModelId?: string;
       reviewModelId?: string;
+      gitlabConnections?: GitLabConnectionInput[];
+      deleteGitlabConnectionIds?: string[];
       /** When false, persistSetupConfig leaves each repo's preferredImplementEngine/preferredReviewEngine untouched (default: sync). */
       syncRepos?: boolean;
       notifications?: Partial<NotificationConfig> & {
@@ -181,6 +187,7 @@ export function registerSetupSystemRoutes(ctx: ServerRouteContext): void {
         clearActionSecret?: boolean;
         generateActionSecret?: boolean;
         clearGithubWebhookSecret?: boolean;
+        clearGitlabWebhookSecret?: boolean;
       };
     };
 
@@ -193,6 +200,7 @@ export function registerSetupSystemRoutes(ctx: ServerRouteContext): void {
 
     let apiWorkerProfile: ApiWorkerProfile | undefined = existing?.apiWorkerProfile;
     let mergedProfiles: ModelProfile[] = normalizeSystemSetupConfig(existing, scanReport).modelProfiles ?? [];
+    let mergedGitlabConnections = existing?.gitlabConnections ?? [];
     let touchedProfiles: ModelProfile[] = [];
     let deletedProfileIds = new Set<string>();
     try {
@@ -204,6 +212,13 @@ export function registerSetupSystemRoutes(ctx: ServerRouteContext): void {
       }
       if (body.modelProfiles !== undefined && !Array.isArray(body.modelProfiles)) {
         throw new SetupValidationError("modelProfiles must be an array");
+      }
+      if (body.gitlabConnections !== undefined || body.deleteGitlabConnectionIds !== undefined) {
+        mergedGitlabConnections = mergeGitlabConnections(
+          existing?.gitlabConnections ?? [],
+          body.gitlabConnections,
+          body.deleteGitlabConnectionIds,
+        );
       }
       const merged = mergeModelProfiles(mergedProfiles, body.modelProfiles ?? []);
       const pruned = applyProfileDeletions(merged.profiles, body.deleteModelProfileIds);
@@ -271,6 +286,11 @@ export function registerSetupSystemRoutes(ctx: ServerRouteContext): void {
             : body.notifications.githubWebhookSecret?.trim()
               ? body.notifications.githubWebhookSecret.trim()
               : existingNotifs.githubWebhookSecret,
+          gitlabWebhookSecret: body.notifications.clearGitlabWebhookSecret
+            ? undefined
+            : body.notifications.gitlabWebhookSecret?.trim()
+              ? body.notifications.gitlabWebhookSecret.trim()
+              : existingNotifs.gitlabWebhookSecret,
           actionTtlMinutes: nextTtl,
         }
       : existingNotifs;
@@ -329,6 +349,7 @@ export function registerSetupSystemRoutes(ctx: ServerRouteContext): void {
         body.controlModelId ?? (legacyLlmTouched ? undefined : existing?.controlModelId),
       implementModelId: body.implementModelId ?? existing?.implementModelId,
       reviewModelId: body.reviewModelId ?? existing?.reviewModelId,
+      gitlabConnections: mergedGitlabConnections,
       notifications: nextNotifications,
       updatedAt: nowIso(),
     }, scanReport);

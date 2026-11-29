@@ -78,8 +78,24 @@ describe("v1.5.0 engine circuit breaker", () => {
     expect(selectEngineForStage(repo, "implement", undefined, ["claude"])).toBe("codex");
     expect(selectEngineForStage(repo, "implement", undefined, [])).toBe("claude");
     expect(selectEngineForStage(repo, "implement", undefined, ["claude", "codex", "gemini", "opencode"])).toBe(
-      "claude",
+      "dsh",
     );
+    expect(
+      selectEngineForStage(repo, "implement", undefined, [
+        "claude",
+        "codex",
+        "gemini",
+        "opencode",
+        "dsh",
+        "grok",
+        "pi",
+        "qwen",
+        "aider",
+        "goose",
+        "kimi",
+        "cursor",
+      ]),
+    ).toBe("claude");
   });
 
   it("selectReviewEngine avoids tripped engines with a safe fallback", () => {

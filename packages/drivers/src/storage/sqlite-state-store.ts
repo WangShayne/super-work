@@ -44,7 +44,7 @@ import { indexMemoryDocument, searchMemoryByMatch } from "./sqlite-store-memory.
 import { saveCheckpoint, getCheckpoint, listCheckpoints, markCheckpointsCleaned, listReviewComments, saveReviewComment, updateReviewCommentStatus, saveEvalCase, getEvalCase, listEvalCases, deleteEvalCase, saveEvalRun, getEvalRun, listEvalRuns } from "./sqlite-store-quality.ts";
 import { saveMilestone, getMilestone, listMilestones, saveCampaign, getCampaign, listCampaigns, deleteCampaign, saveCampaignWave, listCampaignWaves, saveMergeTrainEntry, getMergeTrainEntry, listMergeTrainEntries, nextMergeTrainPosition } from "./sqlite-store-milestones.ts";
 import { savePlaybookEntry, getPlaybookEntry, listPlaybookEntries, deletePlaybookEntry, recordPlaybookHits, saveRoutine, getRoutine, listRoutines, deleteRoutine, saveRoutineRun, listRoutineRuns, saveCasebookEntry, getCasebookEntry, getCasebookEntryByTicket, listCasebookEntries, deleteCasebookEntry, recordCasebookHits, saveEngineHealth, getEngineHealth, listEngineHealth, recordFlightEvent, listFlightEvents } from "./sqlite-store-autonomy.ts";
-import { upsertRepo, getRepo, listRepos, saveTrigger, getTrigger, findTriggerByExternalRef, listTriggersByThread, upsertThread, getThread, getThreadByKey, saveTicket, getTicket, listTickets, listActiveTickets, saveStageRun, getStageRun, listStageRuns, saveArtifact, getArtifact, listArtifacts } from "./sqlite-store-tickets.ts";
+import { upsertRepo, getRepo, listRepos, deleteRepoCascade, saveTrigger, getTrigger, findTriggerByExternalRef, listTriggersByThread, upsertThread, getThread, getThreadByKey, saveTicket, getTicket, listTickets, listActiveTickets, saveStageRun, getStageRun, listStageRuns, saveArtifact, getArtifact, listArtifacts } from "./sqlite-store-tickets.ts";
 import { initializeSqliteSchema } from "./sqlite-schema.ts";
 
 export function tokenizeFtsQuery(rawQuery: string): string | null {
@@ -87,6 +87,12 @@ export class SqliteStateStore implements StateStore {
 
   async listRepos(): Promise<RepoConfig[]> {
     return listRepos(this.db);
+  }
+
+  async deleteRepo(
+    id: string,
+  ): Promise<{ deleted: boolean; deletedTickets: number; artifactUris: string[] }> {
+    return deleteRepoCascade(this.db, id);
   }
 
 

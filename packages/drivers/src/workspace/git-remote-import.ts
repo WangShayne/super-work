@@ -200,14 +200,74 @@ export function extractGithubRepo(url: string): string | undefined {
   return m ? `${m[1]}/${m[2]}` : undefined;
 }
 
+/**
+ * Parse a GitLab remote URL (supporting self-hosted hosts, custom ports, and multi-level subgroups
+ * like `group/subgroup/repo`). Matches `gitlab.com`, hosts containing `gitlab`, or any host in `knownHostUrls`.
+ */
+export function extractGitlabRemote(
+  url: string,
+  knownHostUrls: readonly string[] = [],
+): { hostUrl: string; projectPath: string } | undefined {
+  const trimmed = url.trim();
+  if (!trimmed || extractGithubRepo(trimmed)) return undefined;
+
+  const knownHosts = new Map<string, string>();
+  for (const raw of knownHostUrls) {
+    try {
+      const u = new URL(raw.trim().replace(/\/+$/, ""));
+      knownHosts.set(u.host.toLowerCase(), `${u.protocol}//${u.host}`);
+      knownHosts.set(u.hostname.toLowerCase(), `${u.protocol}//${u.host}`);
+    } catch {
+      // Ignore malformed hostUrl
+    }
+  }
+
+  // HTTP(S) or SSH URL: https://gitlab.co/group/sub/repo.git | ssh://git@gitlab.co:2222/group/sub/repo.git
+  const httpOrSsh = /^(https?|ssh):\/\/(?:[^@/\s]+@)?([^/\s]+)\/(.+?)(?:\.git)?\/?$/i.exec(trimmed);
+  if (httpOrSsh) {
+    const proto = httpOrSsh[1]!.toLowerCase();
+    const hostPort = httpOrSsh[2]!;
+    const hostOnly = hostPort.split(":")[0]!.toLowerCase();
+    const pathPart = httpOrSsh[3]!.replace(/^\/+|\/+$/g, "");
+    if (!pathPart.includes("/")) return undefined;
+    const matchedBase =
+      knownHosts.get(hostPort.toLowerCase()) ??
+      knownHosts.get(hostOnly) ??
+      (hostOnly.includes("gitlab")
+        ? `${proto === "http" ? "http" : "https"}://${proto === "ssh" ? hostOnly : hostPort}`
+        : undefined);
+    if (!matchedBase) return undefined;
+    return { hostUrl: matchedBase, projectPath: pathPart };
+  }
+
+  // SCP-style SSH: git@gitlab.internal.co:group/sub/repo.git
+  const scp = /^[\w.-]+@([\w.-]+):(.+?)(?:\.git)?\/?$/i.exec(trimmed);
+  if (scp) {
+    const hostOnly = scp[1]!.toLowerCase();
+    const pathPart = scp[2]!.replace(/^\/+|\/+$/g, "");
+    if (!pathPart.includes("/")) return undefined;
+    const matchedBase =
+      knownHosts.get(hostOnly) ?? (hostOnly.includes("gitlab") ? `https://${hostOnly}` : undefined);
+    if (!matchedBase) return undefined;
+    return { hostUrl: matchedBase, projectPath: pathPart };
+  }
+
+  return undefined;
+}
+
 export interface GitLocalMetadata {
   isGitRepo: boolean;
   currentBranch?: string;
   remoteUrl?: string;
   githubRepo?: string;
+  gitlabProjectPath?: string;
+  gitlabHostUrl?: string;
 }
 
-export async function detectGitLocalMetadata(rootPath: string): Promise<GitLocalMetadata> {
+export async function detectGitLocalMetadata(
+  rootPath: string,
+  knownGitlabHostUrls: readonly string[] = [],
+): Promise<GitLocalMetadata> {
   if (!existsSync(join(rootPath, ".git"))) return { isGitRepo: false };
   const [branch, remote] = await Promise.all([
     exec("git", ["-C", rootPath, "rev-parse", "--abbrev-ref", "HEAD"], { timeoutMs: 10_000 }),
@@ -218,11 +278,13 @@ export async function detectGitLocalMetadata(rootPath: string): Promise<GitLocal
     branch.code === 0 && branch.stdout.trim() && branch.stdout.trim() !== "HEAD"
       ? branch.stdout.trim()
       : undefined;
+  const gitlab = remoteUrl ? extractGitlabRemote(remoteUrl, knownGitlabHostUrls) : undefined;
   return {
     isGitRepo: true,
     currentBranch,
     remoteUrl: remoteUrl || undefined,
     githubRepo: remoteUrl ? extractGithubRepo(remoteUrl) : undefined,
+    ...(gitlab ? { gitlabProjectPath: gitlab.projectPath, gitlabHostUrl: gitlab.hostUrl } : {}),
   };
 }
 
@@ -256,7 +318,10 @@ interface GitInvocation {
   secrets: string[];
 }
 
-function buildGitInvocation(auth?: RemoteGitAuth): GitInvocation {
+function buildGitInvocation(
+  auth?: RemoteGitAuth,
+  opts?: { insecureTls?: boolean; defaultTokenUsername?: string },
+): GitInvocation {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     GIT_TERMINAL_PROMPT: "0",
@@ -264,9 +329,12 @@ function buildGitInvocation(auth?: RemoteGitAuth): GitInvocation {
   };
   const prefixArgs: string[] = [];
   const secrets: string[] = [];
+  if (opts?.insecureTls) {
+    prefixArgs.push("-c", "http.sslVerify=false");
+  }
   if (auth?.mode === "token") {
     if (!auth.token) throw new RepoImportError("token is required for token auth");
-    const user = auth.username?.trim() || "x-access-token";
+    const user = auth.username?.trim() || opts?.defaultTokenUsername || "x-access-token";
     const b64 = Buffer.from(`${user}:${auth.token}`).toString("base64");
     prefixArgs.push("-c", "credential.helper=", "-c", `http.extraHeader=Authorization: Basic ${b64}`);
     secrets.push(auth.token, b64);
@@ -303,6 +371,8 @@ export interface VerifyRemoteResult {
   remoteUrl: string;
   repoName: string;
   githubRepo?: string;
+  gitlabProjectPath?: string;
+  gitlabHostUrl?: string;
   defaultBranch?: string;
   branches: string[];
   latencyMs: number;
@@ -312,13 +382,20 @@ export interface VerifyRemoteResult {
 export async function verifyGitRemote(input: {
   remoteUrl: string;
   auth?: RemoteGitAuth;
+  insecureTls?: boolean;
+  knownGitlabHostUrls?: readonly string[];
 }): Promise<VerifyRemoteResult> {
   const remoteUrl = normalizeRemoteUrl(input.remoteUrl);
-  const inv = buildGitInvocation(input.auth);
+  const gitlab = extractGitlabRemote(remoteUrl, input.knownGitlabHostUrls);
+  const inv = buildGitInvocation(input.auth, {
+    insecureTls: input.insecureTls,
+    defaultTokenUsername: gitlab ? "oauth2" : "x-access-token",
+  });
   const base = {
     remoteUrl: sanitizeRemoteUrl(remoteUrl),
     repoName: repoNameFromUrl(remoteUrl),
     githubRepo: extractGithubRepo(remoteUrl),
+    ...(gitlab ? { gitlabProjectPath: gitlab.projectPath, gitlabHostUrl: gitlab.hostUrl } : {}),
   };
   const started = Date.now();
   // 语法：ls-remote [opts] <repository> [<patterns>...]；remoteUrl 已拒绝以 "-" 开头，无需 "--"。
@@ -359,6 +436,8 @@ export interface CloneOrPullResult {
   rootPath: string;
   baseBranch: string;
   githubRepo?: string;
+  gitlabProjectPath?: string;
+  gitlabHostUrl?: string;
 }
 
 export async function cloneOrPullGitRemote(input: {
@@ -366,16 +445,22 @@ export async function cloneOrPullGitRemote(input: {
   auth?: RemoteGitAuth;
   targetDir: string;
   branch?: string;
+  insecureTls?: boolean;
+  knownGitlabHostUrls?: readonly string[];
 }): Promise<CloneOrPullResult> {
   const remoteUrl = normalizeRemoteUrl(input.remoteUrl);
   const cleanUrl = sanitizeRemoteUrl(remoteUrl);
+  const gitlab = extractGitlabRemote(cleanUrl, input.knownGitlabHostUrls);
   const targetDir = input.targetDir?.trim() ? resolve(input.targetDir.trim()) : "";
   if (!targetDir) throw new RepoImportError("targetDir is required");
   const branch = input.branch?.trim() || undefined;
   if (branch && (branch.startsWith("-") || /\s/.test(branch))) {
     throw new RepoImportError("Invalid branch name");
   }
-  const inv = buildGitInvocation(input.auth);
+  const inv = buildGitInvocation(input.auth, {
+    insecureTls: input.insecureTls,
+    defaultTokenUsername: gitlab ? "oauth2" : "x-access-token",
+  });
   const git = (args: string[], cwd?: string) =>
     exec("git", [...inv.prefixArgs, ...args], { cwd, env: inv.env, timeoutMs: 600_000 });
   const fail = (r: ExecResult, what: string): never => {
@@ -426,11 +511,13 @@ export async function cloneOrPullGitRemote(input: {
     await exec("git", ["-C", targetDir, "remote", "set-url", "origin", cleanUrl]);
     action = "cloned";
   }
-  const meta = await detectGitLocalMetadata(targetDir);
+  const meta = await detectGitLocalMetadata(targetDir, input.knownGitlabHostUrls);
   return {
     action,
     rootPath: realpathSync(targetDir),
     baseBranch: meta.currentBranch ?? branch ?? "main",
     githubRepo: meta.githubRepo ?? extractGithubRepo(cleanUrl),
+    gitlabProjectPath: meta.gitlabProjectPath ?? gitlab?.projectPath,
+    gitlabHostUrl: meta.gitlabHostUrl ?? gitlab?.hostUrl,
   };
 }

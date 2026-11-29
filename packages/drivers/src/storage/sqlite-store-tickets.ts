@@ -23,7 +23,7 @@ export function upsertRepo(db: Database, repo: RepoConfig): void {
   db
     .query(
       `INSERT INTO repos (
-        id, name, root_path, base_branch, mode, github_repo, default_template, default_tdd_mode,
+        id, name, root_path, base_branch, mode, github_repo, gitlab_project_path, gitlab_host_url, default_template, default_tdd_mode,
         preferred_implement_engine, preferred_review_engine, fallback_engines_json, auto_cleanup_worktree,
         verification_commands_json, setup_commands_json, hooks_json, smoke_check_json, preview_command, sandbox_mode, forbidden_paths_json,
         conventions, contract_synced_hash, contract_synced_at,
@@ -32,13 +32,15 @@ export function upsertRepo(db: Database, repo: RepoConfig): void {
         delivery_gate_policy, risk_threshold, sensitive_paths_json, blueprints_json,
         verification_strategy,
         created_at, updated_at, implement_model_id, review_model_id, autonomy_preset
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         root_path = excluded.root_path,
         base_branch = excluded.base_branch,
         mode = excluded.mode,
         github_repo = excluded.github_repo,
+        gitlab_project_path = excluded.gitlab_project_path,
+        gitlab_host_url = excluded.gitlab_host_url,
         default_template = excluded.default_template,
         default_tdd_mode = excluded.default_tdd_mode,
         preferred_implement_engine = excluded.preferred_implement_engine,
@@ -77,6 +79,8 @@ export function upsertRepo(db: Database, repo: RepoConfig): void {
       repo.baseBranch,
       repo.mode,
       repo.githubRepo ?? null,
+      repo.gitlabProjectPath ?? null,
+      repo.gitlabHostUrl ?? null,
       repo.defaultTemplate,
       repo.defaultTddMode ? 1 : 0,
       repo.preferredImplementEngine,
@@ -119,6 +123,61 @@ export function getRepo(db: Database, id: string): RepoConfig | null {
 export function listRepos(db: Database): RepoConfig[] {
   const rows = db.query("SELECT * FROM repos ORDER BY created_at ASC").all() as Record<string, unknown>[];
   return rows.map(mapRepoRow);
+}
+
+export function deleteRepoCascade(
+  db: Database,
+  repoId: string,
+): { deleted: boolean; deletedTickets: number; artifactUris: string[] } {
+  const tx = db.transaction((id: string) => {
+    const existing = db.query("SELECT id FROM repos WHERE id = ?").get(id) as { id: string } | null;
+    if (!existing) {
+      return { deleted: false, deletedTickets: 0, artifactUris: [] as string[] };
+    }
+
+    const artifactRows = db
+      .query(
+        `SELECT storage_uri FROM artifacts
+         WHERE ticket_id IN (SELECT id FROM tickets WHERE repo_id = ?)`,
+      )
+      .all(id) as Array<{ storage_uri: string }>;
+    const artifactUris = artifactRows
+      .map((r) => r.storage_uri)
+      .filter((u): u is string => typeof u === "string" && u.length > 0);
+
+    const ticketCountRow = db
+      .query("SELECT COUNT(*) AS cnt FROM tickets WHERE repo_id = ?")
+      .get(id) as { cnt: number } | null;
+    const deletedTickets = Number(ticketCountRow?.cnt ?? 0);
+
+    db.query("DELETE FROM stage_runs WHERE ticket_id IN (SELECT id FROM tickets WHERE repo_id = ?)").run(id);
+    db.query("DELETE FROM artifacts WHERE ticket_id IN (SELECT id FROM tickets WHERE repo_id = ?)").run(id);
+    db.query("DELETE FROM ticket_checkpoints WHERE repo_id = ? OR ticket_id IN (SELECT id FROM tickets WHERE repo_id = ?)").run(id, id);
+    db.query("DELETE FROM ticket_review_comments WHERE repo_id = ? OR ticket_id IN (SELECT id FROM tickets WHERE repo_id = ?)").run(id, id);
+
+    db.query("DELETE FROM inbox_items WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM outbox_entries WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM memory_fts WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM playbook_entries WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM routine_runs WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM routines WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM casebook_entries WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM flight_events WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM milestones WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM eval_runs WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM eval_cases WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM goal_campaign_waves WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM goal_campaigns WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM merge_train_entries WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM tickets WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM threads WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM triggers WHERE repo_id = ?").run(id);
+    db.query("DELETE FROM repos WHERE id = ?").run(id);
+
+    return { deleted: true, deletedTickets, artifactUris };
+  });
+
+  return tx(repoId);
 }
 
 export function saveTrigger(db: Database, trigger: Trigger): void {

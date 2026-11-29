@@ -4,7 +4,7 @@
 
 # `super-work` Architecture & Core Contracts
 
-Grounded in the DeepSeek Harness team's essay *"Exploring Super-agent Design: Towards a More Autonomous Agent System"*, this document specifies the Dual-Harness architecture, ticket state machine, core invariants, and release evolution of `super-work` (`v1.8.3`).
+Grounded in the DeepSeek Harness team's essay *"Exploring Super-agent Design: Towards a More Autonomous Agent System"*, this document specifies the Dual-Harness architecture, ticket state machine, core invariants, and release evolution of `super-work` (`v1.8.5`).
 
 > **Design Axiom**: The primary bottleneck in AI-assisted engineering is **human attention bandwidth**, not single-turn LLM intelligence. `super-work` decouples persistent lightweight governance/triage from sandboxed coding execution, gating every external side effect through deterministic verification and an idempotent `Transactional Outbox`.
 
@@ -15,7 +15,7 @@ Grounded in the DeepSeek Harness team's essay *"Exploring Super-agent Design: To
 1. [System Topology — Dual-Harness Architecture](#1-system-topology--dual-harness-architecture)
 2. [Ticket Stage Pipeline State Machine](#2-ticket-stage-pipeline-state-machine)
 3. [Core Architectural Contracts](#3-core-architectural-contracts)
-4. [Release Evolution Log (`v0.4` → `v1.8.3`)](#4-release-evolution-log-v04--v183)
+4. [Release Evolution Log (`v0.4` → `v1.8.5`)](#4-release-evolution-log-v04--v185)
 
 ---
 
@@ -175,7 +175,7 @@ Defined in [milestone.ts](./packages/core/src/milestone.ts), [milestone-coordina
 
 ---
 
-## 4. Release Evolution Log (`v0.4` → `v1.8.3`)
+## 4. Release Evolution Log (`v0.4` → `v1.8.5`)
 
 - **`v0.4.0 – v0.9.0` (Foundational Kernel & Ecosystem)**: Dual-channel `Transactional Outbox` (`--no-ff` `local_merge` + `git revert -m 1` & GitHub PR follow-up loops), `super-work.json` repo contracts, self-evolving Playbook & FTS5 Casebook, Routines, Arena Duel, Adaptive Epic Re-plan, OS Seatbelt/`bwrap` sandboxes, CDP visual gates, Stage Checkpoints, Interactive DAG Studio, HMAC Webhooks, and zero-SDK Native MCP Server.
 - **`v1.0.0` (GA Modularization & Review Studio)**: Decomposed kernel subdomains into `packages/core/src/kernel/*` coordinators; shipped `0–100` `evaluateTicketRisk` gate, Line-Anchored Review Studio (`ticket_review_comments`), 3-Way Semantic Conflict Resolver, `StageSpan` waterfalls, `SystemDoctor`, `VACUUM INTO` backups, and Task Blueprints.
@@ -190,3 +190,5 @@ Defined in [milestone.ts](./packages/core/src/milestone.ts), [milestone-coordina
 - **`v1.8.1` (Unified Peer Model Pool & Symmetric Drivers)**: Unified CLI & API `ModelProfile` registry (`ModelRegistryStudio`), bidirectional symmetric Control-Plane & `ApiWorkerDriver` execution, per-CLI custom relay injection, `POST /api/setup/test-model`, safe profile deletion (`deleteModelProfileIds`), and per-task `preferredModelId` pinning.
 - **`v1.8.2` (Dual-Harness Clarity, Smart Recipes & `/models` Discovery)**: Role-First `ModelRoleBoard`, 1-click Smart Recipes, pure `modelAdvisor` Anti-Pattern Advisor, progressive CLI relay disclosure, and live upstream `/models` & `/model` discovery (`POST /api/setup/models`, `FetchedModelPicker`).
 - **`v1.8.3` (Toggleable Starters, Live Execution Feed & Direct Self-Hosted Release)**: Pure `starterComposer` toggle/cancel/switch state machine, server `LiveEventBuffer` SSE replay on connect, structured `liveStream` parser + inline `MissionRow` & `StreamTab` `LiveExecutionFeed` (phase-aware status badge + inline top-of-drawer `NeedsYouCard`), Router/Worker `git push` Mandate guardrails, 0-item / pure-housekeeping **Direct Release Milestones**, `POST /api/milestones/:id/cancel`, Home `NeedsYouCard` release controls, and `direct_main` `origin/<base>` lossless Squash.
+- **`v1.8.4` (Autonomous Release, Remote Verify/Clone & Post-Push Issue Close)**: Folder browser (`PathPickerField`) + authenticated remote verify/clone/pull (`RemoteRepoPanel`), autonomous patch release coordinator, and automatic Issue closing strictly gated on confirmed remote `git push`.
+- **`v1.8.5` (Multi-Project Command Center, 12 Mainstream CLIs, Private GitLab & Lean Fast-Track)**: Multi-project `ProjectCapsuleBar` (`All Projects` overview + auto lockfile `node_modules` bootstrap), project-derived starter example pills (`GET /api/repos/:id/starter-context`), 12 built-in coding CLIs (`claude`, `codex`, `opencode`, `gemini`, `dsh`, `grok`, `pi`, `qwen`, `aider`, `goose`, `kimi`, `cursor`) + `custom` CLI template, shared self-hosted GitLab connections (subgroup clone/pull, Issue polling, `POST /api/webhooks/gitlab`, MR & post-push Issue close), `lean` fast-track pipeline (`implement -> review -> rebase`), SSE reconnect/monotonic `eventRevision` sync fixes, and safe `DELETE /api/repos/:id`.

@@ -339,7 +339,10 @@ export function normalizeTriageProposal(
   defaultTemplate: PipelineTemplateId,
 ): TriageProposal {
   const tpl =
-    raw.template === "fast" || raw.template === "standard" || raw.template === "strict"
+    raw.template === "fast" ||
+    raw.template === "lean" ||
+    raw.template === "standard" ||
+    raw.template === "strict"
       ? raw.template
       : defaultTemplate;
   return {

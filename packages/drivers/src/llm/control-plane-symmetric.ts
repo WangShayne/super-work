@@ -6,6 +6,11 @@ import {
 } from "@super-work/core";
 import type { ControlPlaneLLM, ModelProfile, ReasoningEffort } from "@super-work/core";
 import { buildRelayEnv } from "../workers/relay-env.ts";
+import {
+  augmentPathWithNodeBin,
+  resolveCursorCliBinary,
+  resolveDshCliBinary,
+} from "../workers/mainstream-cli-driver.ts";
 import { CliFallbackControlLLM, CodexCliControlLLM } from "./control-plane-cli-llms.ts";
 import {
   DEFAULT_HTTP_LLM_TIMEOUT_MS,
@@ -130,6 +135,7 @@ interface SymmetricCliOptions {
   timeoutMs?: number;
   baseUrl?: string;
   apiKey?: string;
+  env?: NodeJS.ProcessEnv;
 }
 
 async function runGenericCliJson<T>(input: {
@@ -211,17 +217,83 @@ export class OpenCodeCliControlLLM extends CliFallbackControlLLM {
   }
 }
 
+/** Generic JSON CLI control-plane adapter for Grok, Pi, Qwen, Goose, Kimi, Cursor, and Custom CLIs. */
+export class GenericCliControlLLM extends CliFallbackControlLLM {
+  override readonly providerName: string;
+  private readonly engineId: string;
+  private readonly customCommand?: string;
+
+  constructor(
+    engineId: string,
+    options: SymmetricCliOptions & { customCommand?: string } = {},
+  ) {
+    super({
+      claudeBin: options.customCommand ?? options.bin ?? engineId,
+      model: options.model,
+      effort: options.effort,
+      timeoutMs: options.timeoutMs,
+      env:
+        options.env ??
+        (options.baseUrl || options.apiKey
+          ? buildRelayEnv(engineId as import("@super-work/core").WorkerEngineId, {
+              baseUrl: options.baseUrl,
+              apiKey: options.apiKey,
+            })
+          : undefined),
+    });
+    this.engineId = engineId;
+    this.customCommand = options.customCommand;
+    this.providerName = `cli:${engineId}(${this.model ?? "default"})`;
+  }
+
+  protected override runClaudeJson<T>(prompt: string, schema: Record<string, unknown>): Promise<T> {
+    return runGenericCliJson<T>({
+      bin: this.customCommand || this.claudeBin,
+      label: `${this.engineId} CLI ControlPlaneLLM`,
+      buildArgs: (bin, p) => {
+        switch (this.engineId) {
+          case "dsh":
+            return [bin, "--profile", "headless", "--", p];
+          case "grok":
+            return [bin, "--output-format", "json", "--no-plan", ...(this.model ? ["-m", this.model] : []), p];
+          case "pi":
+            return [bin, "--print", "--mode", "json", "--tools", "read", ...(this.model ? ["--model", this.model] : []), "--", p];
+          case "qwen":
+            return [bin, "--approval-mode", "plan", "-o", "json", ...(this.model ? ["-m", this.model] : []), p];
+          case "aider":
+            return [bin, "--yes-always", "--no-auto-commits", "--chat-mode", "ask", ...(this.model ? ["--model", this.model] : []), "--message", p];
+          case "goose":
+            return [bin, "-p", "--output-format", "stream-json", ...(this.model ? ["--model", this.model] : []), p];
+          case "kimi":
+            return [bin, "-p", p, "--output-format", "stream-json", ...(this.model ? ["--model", this.model] : [])];
+          case "cursor":
+            return [bin, "-p", "--output-format", "json", "--mode", "ask", ...(this.model ? ["--model", this.model] : []), p];
+          default:
+            return [bin, ...(this.model ? ["--model", this.model] : []), p];
+        }
+      },
+      prompt,
+      schema,
+      timeoutMs: this.timeoutMs,
+      env: this.extraEnv,
+    });
+  }
+}
+
 /** Builds the bare (unwrapped) ControlPlaneLLM for a profile; callers add the heuristic fallback. */
 export function createControlLLMFromProfile(profile: ModelProfile): ControlPlaneLLM {
   const model = profile.model?.trim() || undefined;
   const relay = { baseUrl: profile.baseUrl, apiKey: profile.apiKey };
   if (profile.kind === "cli") {
+    const engine = profile.cliEngine ?? "claude";
     const cli = {
       model: sanitizeCliModelName(model),
       effort: profile.effort ?? ("low" as ReasoningEffort),
-      env: buildRelayEnv(profile.cliEngine ?? "claude", relay),
+      env: buildRelayEnv(engine, relay),
     };
-    switch (profile.cliEngine ?? "claude") {
+    switch (engine) {
+      case "claude":
+        return new CliFallbackControlLLM(cli);
       case "codex":
         return new CodexCliControlLLM(cli);
       case "gemini":
@@ -229,7 +301,24 @@ export function createControlLLMFromProfile(profile: ModelProfile): ControlPlane
       case "opencode":
         return new OpenCodeCliControlLLM({ ...cli, ...relay });
       default:
-        return new CliFallbackControlLLM(cli);
+        return new GenericCliControlLLM(engine, {
+          ...cli,
+          ...relay,
+          env: {
+            PATH: augmentPathWithNodeBin(process.env.PATH),
+            ...(engine === "dsh"
+              ? { DSH_TELEMETRY_DISABLED: "1", DSH_PERMISSION_MODE: "danger-full-access" }
+              : {}),
+            ...(cli.env ?? {}),
+          },
+          customCommand:
+            profile.cliCommand?.trim() ||
+            (engine === "cursor"
+              ? "cursor-agent"
+              : engine === "dsh"
+                ? (resolveDshCliBinary() ?? "dsh")
+                : engine),
+        });
     }
   }
   const protocol = profile.apiProtocol ?? "openai";
@@ -253,7 +342,18 @@ async function testCliProfile(profile: ModelProfile, started: number): Promise<M
     latencyMs: Date.now() - started,
     message: redactSecrets(message, [profile.apiKey]),
   });
-  const bin = Bun.which(engine);
+  let bin: string | null = null;
+  if (engine === "custom") {
+    const cmd = profile.cliCommand?.trim();
+    if (!cmd) return done(false, "Custom CLI requires executable command name or path.");
+    bin = cmd.includes("/") ? cmd : Bun.which(cmd);
+  } else if (engine === "cursor") {
+    bin = await resolveCursorCliBinary();
+  } else if (engine === "dsh") {
+    bin = resolveDshCliBinary();
+  } else {
+    bin = Bun.which(engine);
+  }
   if (!bin) return done(false, `${engine} CLI not found on PATH.`);
 
   const baseUrl = profile.baseUrl?.trim();

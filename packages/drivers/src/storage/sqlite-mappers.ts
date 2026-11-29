@@ -64,6 +64,8 @@ export function mapRepoRow(r: Record<string, unknown>): RepoConfig {
     baseBranch: String(r.base_branch),
     mode: r.mode as RepoConfig["mode"],
     githubRepo: r.github_repo ? String(r.github_repo) : undefined,
+    gitlabProjectPath: r.gitlab_project_path ? String(r.gitlab_project_path) : undefined,
+    gitlabHostUrl: r.gitlab_host_url ? String(r.gitlab_host_url) : undefined,
     defaultTemplate: r.default_template as RepoConfig["defaultTemplate"],
     defaultTddMode: Boolean(r.default_tdd_mode),
     preferredImplementEngine: r.preferred_implement_engine as RepoConfig["preferredImplementEngine"],

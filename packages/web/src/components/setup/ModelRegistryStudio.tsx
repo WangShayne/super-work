@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, RefreshCw } from "lucide-react";
 import { api } from "../../api.ts";
 import { formatLlmProviderDisplay, useI18n } from "../../i18n.tsx";
 import type { PublicModelProfile, PublicSetupStatus, RepoConfig, WorkerEngineId } from "../../types.ts";
@@ -41,6 +41,7 @@ export function ModelRegistryStudio({ setupStatus, repo, onPatchRepo, onSetupSav
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [tests, setTests] = useState<Record<string, CardTestState>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [uninstalledOpen, setUninstalledOpen] = useState(false);
 
   const guard = async (setter: (v: boolean) => void, fn: () => Promise<void>, savedMsg = false) => {
     setter(true);
@@ -153,6 +154,45 @@ export function ModelRegistryStudio({ setupStatus, repo, onPatchRepo, onSetupSav
     );
 
   const controlProfile = profiles.find((p) => p.id === bindings.controlModelId);
+  const isUninstalledBuiltin = (p: PublicModelProfile) =>
+    Boolean(
+      p.builtinCli &&
+        p.installed === false &&
+        !p.hasApiKey &&
+        !p.baseUrl &&
+        activeRolesOfProfile(p.id, bindings).length === 0,
+    );
+  const primaryProfiles = profiles.filter((p) => !isUninstalledBuiltin(p));
+  const uninstalledProfiles = profiles.filter(isUninstalledBuiltin);
+
+  const renderProfileItem = (p: PublicModelProfile) =>
+    editing && !editing.isNew && editing.draft.id === p.id ? (
+      <ModelProfileForm
+        key={p.id}
+        draft={editing.draft}
+        isNew={false}
+        saving={busy}
+        onChange={(draft) => setEditing({ draft, isNew: false })}
+        onSave={() => void saveDraft()}
+        onCancel={() => setEditing(null)}
+      />
+    ) : (
+      <ModelProfileCard
+        key={p.id}
+        profile={p}
+        busy={busy}
+        roles={activeRolesOfProfile(p.id, bindings)}
+        autoCandidate={isAutoCandidate(p, bindings)}
+        test={tests[p.id]}
+        confirmingDelete={confirmId === p.id}
+        onToggleAutoPool={() => void toggleAutoPool(p)}
+        onTest={() => void testProfile(p)}
+        onEdit={() => setEditing({ draft: draftFromProfile(p), isNew: false })}
+        onAskDelete={() => setConfirmId(p.id)}
+        onConfirmDelete={() => void deleteProfile(p)}
+        onCancelDelete={() => setConfirmId(null)}
+      />
+    );
 
   return (
     <div className="space-y-4 text-xs">
@@ -198,28 +238,37 @@ export function ModelRegistryStudio({ setupStatus, repo, onPatchRepo, onSetupSav
             <ModelProfileForm draft={editing.draft} isNew saving={busy} onChange={(draft) => setEditing({ draft, isNew: true })} onSave={() => void saveDraft()} onCancel={() => setEditing(null)} />
           )}
           {profiles.length === 0 && !editing && <p className="text-[11px] text-zinc-500 sm:col-span-2">{t("models.empty")}</p>}
-          {profiles.map((p) =>
-            editing && !editing.isNew && editing.draft.id === p.id ? (
-              <ModelProfileForm key={p.id} draft={editing.draft} isNew={false} saving={busy} onChange={(draft) => setEditing({ draft, isNew: false })} onSave={() => void saveDraft()} onCancel={() => setEditing(null)} />
-            ) : (
-              <ModelProfileCard
-                key={p.id}
-                profile={p}
-                busy={busy}
-                roles={activeRolesOfProfile(p.id, bindings)}
-                autoCandidate={isAutoCandidate(p, bindings)}
-                test={tests[p.id]}
-                confirmingDelete={confirmId === p.id}
-                onToggleAutoPool={() => void toggleAutoPool(p)}
-                onTest={() => void testProfile(p)}
-                onEdit={() => setEditing({ draft: draftFromProfile(p), isNew: false })}
-                onAskDelete={() => setConfirmId(p.id)}
-                onConfirmDelete={() => void deleteProfile(p)}
-                onCancelDelete={() => setConfirmId(null)}
-              />
-            ),
-          )}
+          {primaryProfiles.map(renderProfileItem)}
         </div>
+
+        {uninstalledProfiles.length > 0 && (
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-2.5 space-y-2.5">
+            <button
+              type="button"
+              aria-expanded={uninstalledOpen}
+              onClick={() => setUninstalledOpen((v) => !v)}
+              className="w-full flex items-center justify-between gap-2 text-left text-[11px] text-zinc-400 hover:text-zinc-200 transition px-1"
+            >
+              <span>
+                {t("models.uninstalledToggle").replace("{n}", String(uninstalledProfiles.length))}
+                {" · "}
+                <span className="font-mono text-zinc-500">
+                  {uninstalledProfiles.map((p) => p.name).join(" / ")}
+                </span>
+              </span>
+              {uninstalledOpen ? (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
+            {uninstalledOpen && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                {uninstalledProfiles.map(renderProfileItem)}
+              </div>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );

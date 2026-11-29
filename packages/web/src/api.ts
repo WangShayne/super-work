@@ -173,7 +173,7 @@ export const api = {
       `/api/repos/browse-dirs${path ? `?path=${encodeURIComponent(path)}` : ""}`,
     ),
 
-  verifyRemote: (payload: { remoteUrl: string; auth: RemoteGitAuth }) =>
+  verifyRemote: (payload: { remoteUrl: string; auth: RemoteGitAuth; insecureTls?: boolean }) =>
     request<VerifyRemoteResponse>("/api/repos/verify-remote", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -186,6 +186,8 @@ export const api = {
     branch?: string;
     name?: string;
     autonomyPreset?: AutonomyPreset;
+    insecureTls?: boolean;
+    saveGitlabConnection?: boolean;
   }) =>
     request<CloneOrPullResponse>("/api/repos/clone-or-pull", {
       method: "POST",
@@ -241,6 +243,22 @@ export const api = {
       body: "{}",
     }),
 
+  deleteRepo: (
+    id: string,
+    payload?: { deleteDiskFiles?: boolean; confirmRepoName?: string },
+  ) =>
+    request<{
+      deleted: boolean;
+      repoId: string;
+      deletedTickets: number;
+      cleanedWorktrees: number;
+      stoppedPreviews: number;
+      diskDeleted: boolean;
+    }>(`/api/repos/${id}`, {
+      method: "DELETE",
+      body: JSON.stringify(payload ?? {}),
+    }),
+
   exportRepoContract: (id: string) =>
     request<{ repo: RepoConfig; contract: RepoContractFile; filePath: string }>(
       `/api/repos/${id}/contract/export`,
@@ -252,6 +270,11 @@ export const api = {
 
   listPlaybook: (repoId: string) =>
     request<{ entries: PlaybookEntry[] }>(`/api/repos/${repoId}/playbook`),
+
+  getRepoStarterContext: (repoId: string) =>
+    request<{ context: import("./types.ts").RepoStarterContext }>(
+      `/api/repos/${repoId}/starter-context`,
+    ),
 
   addPlaybook: (
     repoId: string,
@@ -801,6 +824,16 @@ export const api = {
     controlModelId?: string;
     implementModelId?: string;
     reviewModelId?: string;
+    gitlabConnections?: Array<{
+      id?: string;
+      name?: string;
+      hostUrl: string;
+      accessToken?: string;
+      clearAccessToken?: boolean;
+      insecureTls?: boolean;
+      enabled?: boolean;
+    }>;
+    deleteGitlabConnectionIds?: string[];
     /** false: keep each repo's preferred engines (e.g. 'auto') instead of syncing them. */
     syncRepos?: boolean;
     notifications?: Partial<NotificationConfig> & {
@@ -808,12 +841,29 @@ export const api = {
       clearActionSecret?: boolean;
       generateActionSecret?: boolean;
       clearGithubWebhookSecret?: boolean;
+      clearGitlabWebhookSecret?: boolean;
     };
   }) =>
     request<PublicSetupStatus>("/api/setup/configure", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+
+  testGitlabConnection: (payload: {
+    id?: string;
+    name?: string;
+    hostUrl: string;
+    accessToken?: string;
+    insecureTls?: boolean;
+    useSavedToken?: boolean;
+  }) =>
+    request<{ ok: boolean; latencyMs: number; username?: string; message: string }>(
+      "/api/setup/test-gitlab",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
 
   testNotification: (notifications?: Partial<NotificationConfig>) =>
     request<{

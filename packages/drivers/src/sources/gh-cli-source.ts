@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import type {
+  GitLabHostConnection,
   OutboxEntry,
   OutboxExecutor,
   RepoConfig,
@@ -8,6 +9,7 @@ import type {
   WorkspaceProvider,
 } from "@super-work/core";
 import { GitWorktreeProvider, runGit } from "../workspace/git-worktree-provider.ts";
+import { executeGitlabOutboxAction, matchGitlabConnectionForUrl } from "./gitlab-source.ts";
 
 interface GhCommandResult {
   exitCode: number;
@@ -308,6 +310,7 @@ export class GhOutboxExecutor implements OutboxExecutor {
   constructor(
     private readonly workspace?: WorkspaceProvider,
     private readonly ghBin = "gh",
+    private readonly getGitlabConnections?: () => Promise<GitLabHostConnection[]>,
   ) {}
 
   async execute(
@@ -315,6 +318,15 @@ export class GhOutboxExecutor implements OutboxExecutor {
     repo: RepoConfig,
     ticket: Ticket,
   ): Promise<Record<string, unknown>> {
+    if (entry.action !== "local_merge" && repo.gitlabProjectPath && this.getGitlabConnections) {
+      const connections = await this.getGitlabConnections().catch(() => []);
+      const matched =
+        matchGitlabConnectionForUrl(repo.gitlabHostUrl ?? "https://gitlab.com", connections) ??
+        connections.find((c) => c.enabled !== false && c.accessToken?.trim());
+      if (matched) {
+        return executeGitlabOutboxAction(entry, repo, ticket, matched);
+      }
+    }
     const worktreePath = ticket.worktreePath ?? (entry.payload.worktreePath as string | undefined);
     const branchName = ticket.branchName ?? (entry.payload.branchName as string | undefined);
 

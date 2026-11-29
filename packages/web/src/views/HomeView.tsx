@@ -101,6 +101,9 @@ export function HomeView({
     return map;
   }, [liveEvents]);
 
+  const reposById = useMemo(() => new Map(repos.map((r) => [r.id, r])), [repos]);
+  const showRepoBadges = selectedRepoId === "__all__" && repos.length > 1;
+
   const batchResolve = async (decision: "approved" | "rejected") => {
     if (activeSelected.length === 0) return;
     setBatchBusy(true);
@@ -211,6 +214,7 @@ export function HomeView({
                   key={item.id}
                   item={item}
                   ticket={ticketsById.get(item.ticketId)}
+                  repoName={showRepoBadges ? reposById.get(item.repoId)?.name : undefined}
                   selected={activeSelected.includes(item.id)}
                   onToggleSelect={() => toggle(item.id)}
                   onResolve={onResolve}
@@ -255,6 +259,7 @@ export function HomeView({
               <MissionRow
                 key={tk.id}
                 ticket={tk}
+                repoName={showRepoBadges ? reposById.get(tk.repoId)?.name : undefined}
                 events={eventsByTicket.get(tk.id) ?? []}
                 sseConnected={sseConnected}
                 defaultExpanded={workingCount === 1 && humanTicketPhase(tk.status) === "working"}

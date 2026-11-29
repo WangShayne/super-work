@@ -287,3 +287,179 @@ export function parseGithubWebhookEvent(
 
   return { matchedRepo, ignoredReason: `Unsupported GitHub webhook event '${ev}'` };
 }
+
+export function normalizeGitlabProjectPath(raw?: string): string {
+  if (!raw) return "";
+  return raw
+    .trim()
+    .replace(/\.git$/i, "")
+    .replace(/^\/+|\/+$/g, "")
+    .toLowerCase();
+}
+
+export function verifyGitlabWebhookToken(
+  providedHeader: string | undefined,
+  secret: string,
+): boolean {
+  const cleanSecret = secret.trim();
+  const cleanHeader = (providedHeader ?? "").trim();
+  if (!cleanSecret || !cleanHeader || cleanSecret.length !== cleanHeader.length) return false;
+  try {
+    return timingSafeEqual(Buffer.from(cleanHeader, "utf8"), Buffer.from(cleanSecret, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+export function parseGitlabWebhookEvent(
+  eventHeader: string,
+  payload: Record<string, unknown>,
+  repos: RepoConfig[],
+  explicitRepoId?: string,
+): { matchedRepo?: RepoConfig; trigger?: IngestTriggerInput; ignoredReason?: string } {
+  const project = (payload.project ?? {}) as Record<string, unknown>;
+  const projectPath = normalizeGitlabProjectPath(String(project.path_with_namespace ?? ""));
+  const projectName = String(project.name ?? "").trim().toLowerCase();
+
+  let matchedRepo: RepoConfig | undefined;
+  if (explicitRepoId) {
+    matchedRepo = repos.find((r) => r.id === explicitRepoId);
+  }
+  if (!matchedRepo && projectPath) {
+    matchedRepo = repos.find(
+      (r) => normalizeGitlabProjectPath(r.gitlabProjectPath) === projectPath,
+    );
+  }
+  if (!matchedRepo && projectName) {
+    matchedRepo = repos.find((r) => r.name.trim().toLowerCase() === projectName);
+  }
+  if (!matchedRepo) {
+    return {
+      ignoredReason: `No registered repo matches GitLab project '${projectPath || explicitRepoId || "unknown"}'`,
+    };
+  }
+
+  const objectKind = String(payload.object_kind ?? eventHeader ?? "").trim().toLowerCase();
+  const attrs = (payload.object_attributes ?? {}) as Record<string, unknown>;
+  const user = (payload.user ?? {}) as Record<string, unknown>;
+  const author = String(user.username ?? user.name ?? "gitlab");
+
+  if (objectKind === "issue" || objectKind.includes("issue hook")) {
+    const action = String(attrs.action ?? "open").toLowerCase();
+    if (action !== "open" && action !== "reopen") {
+      return { matchedRepo, ignoredReason: `Ignored GitLab issue action '${action}'` };
+    }
+    const iid = Number(attrs.iid ?? 0);
+    if (!iid) return { matchedRepo, ignoredReason: "Missing issue iid" };
+    const title = String(attrs.title ?? `GitLab Issue #${iid}`);
+    const description = String(attrs.description ?? title);
+    if (description.includes("[super-work]")) {
+      return { matchedRepo, ignoredReason: "Ignored [super-work] bot issue" };
+    }
+    return {
+      matchedRepo,
+      trigger: {
+        repoId: matchedRepo.id,
+        source: "gitlab_issue",
+        externalRef: `gl:${projectPath}:issue:${iid}:${action}:${String(attrs.updated_at ?? "")}`,
+        threadKey: `gl:${projectPath}:issue:${iid}`,
+        title: `#${iid} ${title}`,
+        rawText: description,
+        payload: {
+          webhookEvent: "gitlab_issue",
+          action,
+          issueNumber: iid,
+          author,
+          gitlabProjectPath: projectPath,
+          url: attrs.url,
+        },
+      },
+    };
+  }
+
+  if (objectKind === "note" || objectKind.includes("note hook")) {
+    const noteBody = String(attrs.note ?? "");
+    if (!noteBody.trim() || noteBody.includes("[super-work]")) {
+      return { matchedRepo, ignoredReason: "Ignored empty or [super-work] note" };
+    }
+    const noteId = String(attrs.id ?? Date.now());
+    const noteableType = String(attrs.noteable_type ?? "").toLowerCase();
+    if (noteableType === "issue") {
+      const issue = (payload.issue ?? {}) as Record<string, unknown>;
+      const iid = Number(issue.iid ?? 0);
+      if (!iid) return { matchedRepo, ignoredReason: "Missing issue.iid on note" };
+      return {
+        matchedRepo,
+        trigger: {
+          repoId: matchedRepo.id,
+          source: "gitlab_issue",
+          externalRef: `gl:${projectPath}:issue:${iid}:note:${noteId}`,
+          threadKey: `gl:${projectPath}:issue:${iid}`,
+          title: `Note on #${iid}`,
+          rawText: noteBody,
+          payload: {
+            webhookEvent: "gitlab_note",
+            issueNumber: iid,
+            author,
+            gitlabProjectPath: projectPath,
+            url: attrs.url,
+          },
+        },
+      };
+    }
+    if (noteableType === "mergerequest") {
+      const mr = (payload.merge_request ?? {}) as Record<string, unknown>;
+      const iid = Number(mr.iid ?? 0);
+      if (!iid) return { matchedRepo, ignoredReason: "Missing merge_request.iid on note" };
+      return {
+        matchedRepo,
+        trigger: {
+          repoId: matchedRepo.id,
+          source: "gitlab_mr",
+          externalRef: `gl:${projectPath}:mr:${iid}:note:${noteId}`,
+          threadKey: `gl:${projectPath}:mr:${iid}`,
+          title: `MR !${iid} review note`,
+          rawText: noteBody,
+          payload: {
+            webhookEvent: "gitlab_mr_note",
+            prNumber: iid,
+            author,
+            gitlabProjectPath: projectPath,
+            url: attrs.url,
+          },
+        },
+      };
+    }
+  }
+
+  if (objectKind === "pipeline" || objectKind.includes("pipeline hook")) {
+    const status = String(attrs.status ?? "").toLowerCase();
+    if (status !== "failed") {
+      return { matchedRepo, ignoredReason: `Ignored GitLab pipeline status '${status}'` };
+    }
+    const pipelineId = String(attrs.id ?? Date.now());
+    const ref = String(attrs.ref ?? "unknown");
+    const mr = (payload.merge_request ?? {}) as Record<string, unknown>;
+    const mrIid = Number(mr.iid ?? 0);
+    return {
+      matchedRepo,
+      trigger: {
+        repoId: matchedRepo.id,
+        source: "gitlab_ci",
+        externalRef: `gl:${projectPath}:pipeline:${pipelineId}`,
+        threadKey: mrIid ? `gl:${projectPath}:mr:${mrIid}` : `gl:${projectPath}:ci:${ref}:${pipelineId}`,
+        title: `GitLab CI pipeline #${pipelineId} failed on ${ref}`,
+        rawText: `GitLab pipeline #${pipelineId} failed on branch '${ref}'.`,
+        payload: {
+          webhookEvent: "gitlab_pipeline",
+          runId: pipelineId,
+          prNumber: mrIid || undefined,
+          headBranch: ref,
+          gitlabProjectPath: projectPath,
+        },
+      },
+    };
+  }
+
+  return { matchedRepo, ignoredReason: `Unsupported GitLab webhook event '${objectKind}'` };
+}

@@ -4,17 +4,38 @@ import type {
   ApiWorkerProfile,
   CliEngineId,
   EngineModelProfile,
+  GitLabHostConnection,
   ModelProfile,
   ModelProfileKind,
   ReasoningEffort,
   SystemSetupConfig,
   WorkerEngineId,
 } from "@super-work/core";
-import { testModelProfileConnection, testWorkerConnection } from "@super-work/drivers";
+import {
+  normalizeGitlabHostUrl,
+  testGitlabHostConnection,
+  testModelProfileConnection,
+  testWorkerConnection,
+} from "@super-work/drivers";
 import type { ServerRouteContext } from "./context.ts";
 
 export const API_PRESETS: readonly ApiWorkerPreset[] = ["deepseek", "openai", "anthropic", "custom"];
-export const CLI_WORKER_ENGINES = ["claude", "codex", "opencode", "gemini"] as const;
+export const LEGACY_CLI_ENGINES = ["claude", "codex", "opencode", "gemini"] as const;
+export const CLI_WORKER_ENGINES = [
+  "claude",
+  "codex",
+  "opencode",
+  "gemini",
+  "dsh",
+  "grok",
+  "pi",
+  "qwen",
+  "aider",
+  "goose",
+  "kimi",
+  "cursor",
+  "custom",
+] as const;
 export type CliWorkerEngine = (typeof CLI_WORKER_ENGINES)[number];
 
 const PRESET_BASE_URLS: Partial<Record<ApiWorkerPreset, string>> = {
@@ -117,6 +138,14 @@ export function cleanModelProfile(input: ModelProfileInput, prev?: ModelProfile)
   }
   const baseUrl = input.baseUrl !== undefined ? cleanBaseUrl(input.baseUrl) : prev?.baseUrl;
   const model = input.model !== undefined ? input.model.trim() || undefined : prev?.model;
+  const cliCommand =
+    kind === "cli" && cliEngine === "custom"
+      ? (input.cliCommand !== undefined ? input.cliCommand.trim() || undefined : prev?.cliCommand)
+      : undefined;
+  const cliArgsTemplate =
+    kind === "cli" && cliEngine === "custom"
+      ? (input.cliArgsTemplate !== undefined ? input.cliArgsTemplate.trim() || undefined : prev?.cliArgsTemplate)
+      : undefined;
   const effort = input.effort ?? prev?.effort;
   const apiKey = resolveKey(input, prev?.apiKey);
   const id = prev?.id ?? (input.id?.trim() || `model_${crypto.randomUUID().slice(0, 8)}`);
@@ -125,6 +154,8 @@ export function cleanModelProfile(input: ModelProfileInput, prev?: ModelProfile)
     name: input.name?.trim() || prev?.name || id,
     kind,
     ...(cliEngine ? { cliEngine } : {}),
+    ...(cliCommand ? { cliCommand } : {}),
+    ...(cliArgsTemplate ? { cliArgsTemplate } : {}),
     ...(apiProtocol ? { apiProtocol } : {}),
     ...(baseUrl ? { baseUrl } : {}),
     ...(model ? { model } : {}),
@@ -196,7 +227,7 @@ export function syncLegacyIntoProfiles(
     const { baseUrl, model, effort, apiKey, ...rest } = p;
     return rest;
   };
-  for (const engine of CLI_WORKER_ENGINES) {
+  for (const engine of LEGACY_CLI_ENGINES) {
     const legacy = opts[engine];
     const id = `cli_${engine}`;
     if (!legacy || opts.skipIds.has(id)) continue;
@@ -285,14 +316,108 @@ export function registerTestWorkerRoute(ctx: ServerRouteContext): void {
 
     const saved = await ctx.stateStore.getSystemSetting<SystemSetupConfig>("setup_config");
     const savedApi = body.useSavedKey && engine === "api" ? saved?.apiWorkerProfile : undefined;
+    const savedLegacyProfile: EngineModelProfile | undefined =
+      body.useSavedKey &&
+      (engine === "claude" || engine === "codex" || engine === "opencode" || engine === "gemini")
+        ? saved?.[`${engine}Profile`]
+        : undefined;
     const savedProfile: EngineModelProfile | ApiWorkerProfile | undefined =
-      engine === "api" ? savedApi : body.useSavedKey ? saved?.[`${engine}Profile`] : undefined;
+      engine === "api" ? savedApi : savedLegacyProfile;
     const result = await testWorkerConnection({
       engine,
       preset: body.preset ?? savedApi?.preset,
       baseUrl: body.baseUrl?.trim() || savedProfile?.baseUrl,
       model: body.model?.trim() || savedProfile?.model,
       apiKey: body.apiKey?.trim() || savedProfile?.apiKey,
+    });
+    return c.json(result);
+  });
+}
+
+export type GitLabConnectionInput = Partial<GitLabHostConnection> & {
+  clearAccessToken?: boolean;
+};
+
+export function mergeGitlabConnections(
+  saved: GitLabHostConnection[],
+  inputs?: GitLabConnectionInput[],
+  deleteIds?: string[],
+): GitLabHostConnection[] {
+  const deleted = new Set((deleteIds ?? []).map((id) => String(id).trim()).filter(Boolean));
+  const list = saved.filter((c) => !deleted.has(c.id)).map((c) => ({ ...c }));
+  for (const input of inputs ?? []) {
+    const wantedId = input.id?.trim();
+    let idx = wantedId ? list.findIndex((c) => c.id === wantedId) : -1;
+    let normalizedHost: string | undefined;
+    if (input.hostUrl !== undefined) {
+      try {
+        normalizedHost = normalizeGitlabHostUrl(input.hostUrl);
+      } catch (err) {
+        throw new SetupValidationError(err instanceof Error ? err.message : String(err));
+      }
+    }
+    if (idx < 0 && normalizedHost) {
+      idx = list.findIndex((c) => c.hostUrl.toLowerCase() === normalizedHost!.toLowerCase());
+    }
+    const prev = idx >= 0 ? list[idx] : undefined;
+    const hostUrl = normalizedHost ?? prev?.hostUrl;
+    if (!hostUrl) {
+      throw new SetupValidationError("GitLab hostUrl is required");
+    }
+    const accessToken = input.clearAccessToken
+      ? undefined
+      : input.accessToken?.trim() || prev?.accessToken;
+    const id = prev?.id ?? (wantedId || `gl_${crypto.randomUUID().slice(0, 8)}`);
+    let defaultName = hostUrl;
+    try {
+      defaultName = new URL(hostUrl).host;
+    } catch {
+      // Keep hostUrl
+    }
+    const next: GitLabHostConnection = {
+      id,
+      name: input.name?.trim() || prev?.name || defaultName,
+      hostUrl,
+      ...(accessToken ? { accessToken } : {}),
+      insecureTls: input.insecureTls ?? prev?.insecureTls ?? false,
+      enabled: input.enabled ?? prev?.enabled ?? true,
+    };
+    if (idx >= 0) list[idx] = next;
+    else list.push(next);
+  }
+  return list;
+}
+
+export function registerTestGitlabRoute(ctx: ServerRouteContext): void {
+  ctx.app.post("/api/setup/test-gitlab", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as
+      | (GitLabConnectionInput & { useSavedToken?: boolean })
+      | null;
+    if (!body?.hostUrl?.trim()) {
+      return c.json({ error: "hostUrl is required" }, 400);
+    }
+    let hostUrl: string;
+    try {
+      hostUrl = normalizeGitlabHostUrl(body.hostUrl);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+    let accessToken = body.accessToken?.trim();
+    if (!accessToken && body.useSavedToken) {
+      const saved = await ctx.stateStore.getSystemSetting<SystemSetupConfig>("setup_config");
+      const found = (saved?.gitlabConnections ?? []).find(
+        (x) =>
+          (body.id && x.id === body.id) || x.hostUrl.toLowerCase() === hostUrl.toLowerCase(),
+      );
+      accessToken = found?.accessToken;
+    }
+    const result = await testGitlabHostConnection({
+      id: body.id ?? "test",
+      name: body.name ?? hostUrl,
+      hostUrl,
+      accessToken,
+      insecureTls: Boolean(body.insecureTls),
+      enabled: true,
     });
     return c.json(result);
   });

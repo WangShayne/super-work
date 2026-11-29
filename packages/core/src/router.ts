@@ -429,7 +429,8 @@ export class EventIntakeRouter {
       threadId: thread.id,
       sourceTriggerId: trigger.id,
       githubIssueNumber:
-        trigger.source === "github_issue" && typeof trigger.payload.issueNumber === "number"
+        (trigger.source === "github_issue" || trigger.source === "gitlab_issue") &&
+        typeof trigger.payload.issueNumber === "number"
           ? trigger.payload.issueNumber
           : undefined,
       title: ticketTitle,

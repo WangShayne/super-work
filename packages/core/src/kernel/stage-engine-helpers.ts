@@ -20,6 +20,8 @@ export interface TurnWorkerAuthAndModel {
   baseUrl?: string;
   apiKey?: string;
   apiPreset?: ApiWorkerPreset;
+  cliCommand?: string;
+  cliArgsTemplate?: string;
 }
 
 /** v1.8.1: picks the ModelProfile (if any) for a stage; `legacyEngine` is returned when no profile applies. */
@@ -76,11 +78,15 @@ export function resolveTurnWorkerAuthAndModel(
     );
     const baseUrl = selectedProfile.baseUrl?.trim() || undefined;
     const apiKey = selectedProfile.apiKey?.trim() || undefined;
+    const cliCommand = selectedProfile.cliCommand?.trim() || undefined;
+    const cliArgsTemplate = selectedProfile.cliArgsTemplate?.trim() || undefined;
     return {
       model: canOverride ? ticket.modelOverride : selectedProfile.model,
       effort: stage !== "review" && ticket.effortOverride ? ticket.effortOverride : selectedProfile.effort,
       ...(baseUrl ? { baseUrl } : {}),
       ...(apiKey ? { apiKey } : {}),
+      ...(cliCommand ? { cliCommand } : {}),
+      ...(cliArgsTemplate ? { cliArgsTemplate } : {}),
       ...(selectedProfile.kind === "api"
         ? { apiPreset: mapProtocolToApiPreset(selectedProfile.apiProtocol ?? "openai") }
         : {}),
@@ -139,19 +145,43 @@ export async function tripEngineIfDeterministic(
 ): Promise<boolean> {
   if (input.engine === "mock") return false;
   const cls = classifyEngineError(input.message);
-  if (!cls?.deterministic) return false;
   try {
     const prev = await ctx.stateStore.getEngineHealth?.(input.engine);
+    const nextFailures = (prev?.consecutiveFailures ?? 0) + 1;
     const nowMs = Date.now();
     const now = new Date(nowMs).toISOString();
+
+    const shouldTrip = Boolean(cls?.deterministic || cls?.kind === "transient" || nextFailures >= 2);
+    if (!shouldTrip) {
+      await ctx.stateStore.saveEngineHealth?.({
+        engine: input.engine,
+        status: prev?.status ?? "healthy",
+        failureKind: prev?.failureKind,
+        reason: input.message.slice(0, 500),
+        trippedAt: prev?.trippedAt,
+        cooldownUntil: prev?.cooldownUntil,
+        consecutiveFailures: nextFailures,
+        lastProbedAt: prev?.lastProbedAt,
+        updatedAt: now,
+      });
+      return false;
+    }
+
+    const failureKind = cls?.kind ?? "transient";
+    const cooldownMs = cls?.deterministic
+      ? getCooldownMsForFailureKind(failureKind)
+      : cls?.kind === "transient"
+        ? getCooldownMsForFailureKind("transient")
+        : 5 * 60_000;
+
     await ctx.stateStore.saveEngineHealth?.({
       engine: input.engine,
       status: "tripped",
-      failureKind: cls.kind,
+      failureKind,
       reason: input.message.slice(0, 500),
       trippedAt: now,
-      cooldownUntil: new Date(nowMs + getCooldownMsForFailureKind(cls.kind)).toISOString(),
-      consecutiveFailures: (prev?.consecutiveFailures ?? 0) + 1,
+      cooldownUntil: new Date(nowMs + cooldownMs).toISOString(),
+      consecutiveFailures: nextFailures,
       lastProbedAt: prev?.lastProbedAt,
       updatedAt: now,
     });
@@ -160,13 +190,14 @@ export async function tripEngineIfDeterministic(
       ticketId: input.ticketId,
       kind: "engine_tripped",
       engine: input.engine,
-      summary: `Engine ${input.engine} tripped (${cls.kind}): ${input.message.slice(0, 160)}`,
-      metadata: { failureKind: cls.kind, stage: input.stage },
+      summary: `Engine ${input.engine} tripped (${failureKind}): ${input.message.slice(0, 160)}`,
+      metadata: { failureKind, stage: input.stage, consecutiveFailures: nextFailures },
     });
+    return true;
   } catch {
     // Circuit breaker bookkeeping must never fail the stage
+    return Boolean(cls?.deterministic);
   }
-  return true;
 }
 
 /** Reverts/isolates root-repo writes made by a worker turn that ran in an isolated worktree. */

@@ -198,6 +198,28 @@ export function ModelProfileForm({ draft, isNew, saving, onChange, onSave, onCan
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {nameField}
         {isCli ? modelField : baseUrlField}
+        {isCli && draft.cliEngine === "custom" && (
+          <>
+            <label className="block min-w-0">
+              <span className="block text-zinc-400 mb-1">{t("models.form.cliCommandReq")}</span>
+              <input
+                value={draft.cliCommand}
+                onChange={(e) => set({ cliCommand: e.target.value })}
+                placeholder={t("models.form.cliCommandPlaceholder")}
+                className={INPUT}
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className="block text-zinc-400 mb-1">{t("models.form.cliArgsOptional")}</span>
+              <input
+                value={draft.cliArgsTemplate}
+                onChange={(e) => set({ cliArgsTemplate: e.target.value })}
+                placeholder={t("models.form.cliArgsPlaceholder")}
+                className={INPUT}
+              />
+            </label>
+          </>
+        )}
         {isCli && effortField}
       </div>
 

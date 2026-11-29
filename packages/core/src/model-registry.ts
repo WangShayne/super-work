@@ -15,13 +15,34 @@ import type { RepoConfig } from "./domain-types/repo.ts";
 import type { CliScanReport, SystemSetupConfig } from "./domain-types/system.ts";
 import type { Ticket } from "./domain-types/ticket.ts";
 
-export const BUILTIN_CLI_PROFILE_IDS = ["cli_claude", "cli_codex", "cli_opencode", "cli_gemini"] as const;
+export const BUILTIN_CLI_PROFILE_IDS = [
+  "cli_claude",
+  "cli_codex",
+  "cli_opencode",
+  "cli_gemini",
+  "cli_dsh",
+  "cli_grok",
+  "cli_pi",
+  "cli_qwen",
+  "cli_aider",
+  "cli_goose",
+  "cli_kimi",
+  "cli_cursor",
+] as const;
 
 const BUILTIN_CLI_META: ReadonlyArray<{ id: string; engine: CliEngineId; name: string }> = [
   { id: "cli_claude", engine: "claude", name: "Claude Code" },
   { id: "cli_codex", engine: "codex", name: "Codex CLI" },
   { id: "cli_opencode", engine: "opencode", name: "OpenCode" },
   { id: "cli_gemini", engine: "gemini", name: "Gemini CLI" },
+  { id: "cli_dsh", engine: "dsh", name: "DeepSeek Harness" },
+  { id: "cli_grok", engine: "grok", name: "Grok Build" },
+  { id: "cli_pi", engine: "pi", name: "Pi Agent" },
+  { id: "cli_qwen", engine: "qwen", name: "Qwen Code" },
+  { id: "cli_aider", engine: "aider", name: "Aider" },
+  { id: "cli_goose", engine: "goose", name: "Goose" },
+  { id: "cli_kimi", engine: "kimi", name: "Kimi CLI" },
+  { id: "cli_cursor", engine: "cursor", name: "Cursor Agent" },
 ];
 
 export const LEGACY_API_WORKER_PROFILE_ID = "api_worker_default";
@@ -85,7 +106,10 @@ export function maskModelApiKey(key?: string): string | undefined {
   return `${trimmed.slice(0, 3)}****${trimmed.slice(-4)}`;
 }
 
-type ReadinessInput = Pick<ModelProfile, "kind" | "cliEngine" | "apiProtocol" | "baseUrl" | "model" | "enabled"> & {
+type ReadinessInput = Pick<
+  ModelProfile,
+  "kind" | "cliEngine" | "cliCommand" | "apiProtocol" | "baseUrl" | "model" | "enabled"
+> & {
   hasApiKey?: boolean;
   apiKey?: string;
 };
@@ -93,18 +117,32 @@ type ReadinessInput = Pick<ModelProfile, "kind" | "cliEngine" | "apiProtocol" | 
 export function evaluateModelProfileReadiness(
   profile: ReadinessInput,
   scanReport?: CliScanReport | null,
-): { ready: boolean; detail: string } {
+): { ready: boolean; detail: string; installed?: boolean } {
   if (profile.enabled === false) return { ready: false, detail: "disabled" };
   const hasKey = Boolean(profile.hasApiKey || profile.apiKey?.trim());
   if (profile.kind === "cli") {
-    const tool = scanReport?.tools.find((t) => t.id === (profile.cliEngine ?? "claude"));
-    if (tool && !tool.installed) return { ready: false, detail: "CLI not installed" };
+    const engine = profile.cliEngine ?? "claude";
+    if (engine === "custom") {
+      const cmd = profile.cliCommand?.trim();
+      if (!cmd) return { ready: false, detail: "cliCommand required", installed: false };
+      return { ready: true, detail: `custom CLI (${cmd})`, installed: true };
+    }
+    const tool = scanReport?.tools.find((t) => t.id === engine);
+    if (tool && !tool.installed) return { ready: false, detail: "CLI not installed", installed: false };
     if (hasKey) {
-      return { ready: true, detail: profile.baseUrl?.trim() ? "CLI + custom relay" : "CLI + custom key" };
+      return {
+        ready: true,
+        detail: profile.baseUrl?.trim() ? "CLI + custom relay" : "CLI + custom key",
+        installed: tool ? true : undefined,
+      };
     }
     if (tool) {
       const ready = tool.authenticated !== false;
-      return { ready, detail: tool.authSummary || (ready ? "CLI ready" : "CLI not logged in") };
+      return {
+        ready,
+        detail: tool.authSummary || (ready ? "CLI ready" : "CLI not logged in"),
+        installed: true,
+      };
     }
     return { ready: true, detail: "CLI ready" };
   }
@@ -129,6 +167,7 @@ export function toPublicModelProfile(
     ...(masked ? { maskedApiKey: masked } : {}),
     ready: readiness.ready,
     readyDetail: readiness.detail,
+    ...(readiness.installed !== undefined ? { installed: readiness.installed } : {}),
   };
 }
 
@@ -186,7 +225,7 @@ export function normalizeSystemSetupConfig(
   const profiles: ModelProfile[] = (base.modelProfiles ?? []).map((p) => ({ ...p }));
   const has = (id: string) => profiles.some((p) => p.id === id);
 
-  const legacyByEngine: Record<CliEngineId, EngineModelProfile | undefined> = {
+  const legacyByEngine: Partial<Record<CliEngineId, EngineModelProfile | undefined>> = {
     claude: base.claudeProfile,
     codex: base.codexProfile,
     opencode: base.opencodeProfile,

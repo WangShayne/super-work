@@ -60,6 +60,10 @@ export interface RepoConfig {
   mode: OperatingMode;
   autonomyPreset?: AutonomyPreset;
   githubRepo?: string;
+  /** GitLab namespace/project path (supports multi-level subgroups, e.g. 'team/sub/repo'). */
+  gitlabProjectPath?: string;
+  /** Base URL of the self-hosted or cloud GitLab instance (e.g. 'https://gitlab.internal.co'). */
+  gitlabHostUrl?: string;
   defaultTemplate: PipelineTemplateId;
   defaultTddMode?: boolean;
   deliveryGatePolicy?: DeliveryGatePolicy;
@@ -91,4 +95,29 @@ export interface RepoConfig {
   dailyBudgetOverrideDate?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type StarterExampleCategory = "bug" | "feature" | "refactor" | "release";
+
+export interface RepoStarterExample {
+  id: string;
+  category: StarterExampleCategory;
+  labelZh: string;
+  labelEn: string;
+  promptZh: string;
+  promptEn: string;
+  scopePaths?: string[];
+  suggestedVersion?: string;
+}
+
+export interface RepoStarterContext {
+  repoId: string;
+  repoName: string;
+  stackSummary: string;
+  currentVersion?: string;
+  nextPatchVersion?: string;
+  primaryTestCommand?: string;
+  primaryBuildCommand?: string;
+  samplePaths: string[];
+  examples: RepoStarterExample[];
 }

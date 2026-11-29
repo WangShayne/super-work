@@ -55,6 +55,9 @@ export interface WorkerTurnInput {
   /** Custom relay key override; never log or persist from the turn. */
   apiKey?: string;
   apiPreset?: ApiWorkerPreset;
+  /** Custom CLI binary & argv template when engine === 'custom'. */
+  cliCommand?: string;
+  cliArgsTemplate?: string;
 }
 
 export type WatchdogSignalKind =

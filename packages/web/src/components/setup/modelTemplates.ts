@@ -8,7 +8,7 @@ import type {
 } from "../../types.ts";
 import type { TranslationKey } from "../../i18n.tsx";
 
-/** One of the 8 peer templates offered by "+ Add Model" (4 API protocols + 4 CLI engines). */
+/** Peer templates offered by "+ Add Model" (4 API protocols + 11 mainstream CLIs + Custom CLI). */
 export interface ModelTemplate {
   id: string;
   titleKey: TranslationKey;
@@ -18,7 +18,6 @@ export interface ModelTemplate {
   name: string;
   baseUrl: string;
   model: string;
-  /** Model-name hints rendered as <datalist> options (API templates only). */
   suggestions: string[];
 }
 
@@ -31,6 +30,15 @@ export const MODEL_TEMPLATES: ModelTemplate[] = [
   { id: "codex", titleKey: "models.tpl.codex", kind: "cli", cliEngine: "codex", name: "Codex CLI", baseUrl: "", model: "", suggestions: [] },
   { id: "opencode", titleKey: "models.tpl.opencode", kind: "cli", cliEngine: "opencode", name: "OpenCode CLI", baseUrl: "", model: "", suggestions: [] },
   { id: "gemini", titleKey: "models.tpl.gemini", kind: "cli", cliEngine: "gemini", name: "Gemini CLI", baseUrl: "", model: "", suggestions: [] },
+  { id: "dsh", titleKey: "models.tpl.dsh", kind: "cli", cliEngine: "dsh", name: "DeepSeek Harness", baseUrl: "", model: "", suggestions: [] },
+  { id: "grok", titleKey: "models.tpl.grok", kind: "cli", cliEngine: "grok", name: "Grok Build", baseUrl: "", model: "", suggestions: [] },
+  { id: "pi", titleKey: "models.tpl.pi", kind: "cli", cliEngine: "pi", name: "Pi Agent", baseUrl: "", model: "", suggestions: [] },
+  { id: "qwen", titleKey: "models.tpl.qwen", kind: "cli", cliEngine: "qwen", name: "Qwen Code", baseUrl: "", model: "", suggestions: [] },
+  { id: "aider", titleKey: "models.tpl.aider", kind: "cli", cliEngine: "aider", name: "Aider", baseUrl: "", model: "", suggestions: [] },
+  { id: "goose", titleKey: "models.tpl.goose", kind: "cli", cliEngine: "goose", name: "Goose", baseUrl: "", model: "", suggestions: [] },
+  { id: "kimi", titleKey: "models.tpl.kimi", kind: "cli", cliEngine: "kimi", name: "Kimi CLI", baseUrl: "", model: "", suggestions: [] },
+  { id: "cursor", titleKey: "models.tpl.cursor", kind: "cli", cliEngine: "cursor", name: "Cursor Agent", baseUrl: "", model: "", suggestions: [] },
+  { id: "custom", titleKey: "models.tpl.custom", kind: "cli", cliEngine: "custom", name: "Custom CLI", baseUrl: "", model: "", suggestions: [] },
 ];
 
 /** The two labeled track groups shown by "+ Add Model". */
@@ -45,6 +53,8 @@ export interface ProfileDraft {
   name: string;
   kind: ModelProfileKind;
   cliEngine?: CliEngineId;
+  cliCommand: string;
+  cliArgsTemplate: string;
   apiProtocol?: ApiModelProtocol;
   baseUrl: string;
   model: string;
@@ -62,13 +72,14 @@ export function draftFromTemplate(tpl: ModelTemplate): ProfileDraft {
     name: tpl.name,
     kind: tpl.kind,
     cliEngine: tpl.cliEngine,
+    cliCommand: "",
+    cliArgsTemplate: "",
     apiProtocol: tpl.apiProtocol,
     baseUrl: tpl.baseUrl,
     model: tpl.model,
     effort: "",
     apiKey: "",
     clearApiKey: false,
-    // every new profile joins the Auto pool so it works out of the box in Auto mode
     workerAutoPool: true,
     builtinCli: false,
     hasApiKey: false,
@@ -81,6 +92,8 @@ export function draftFromProfile(p: PublicModelProfile): ProfileDraft {
     name: p.name,
     kind: p.kind,
     cliEngine: p.cliEngine,
+    cliCommand: p.cliCommand ?? "",
+    cliArgsTemplate: p.cliArgsTemplate ?? "",
     apiProtocol: p.apiProtocol,
     baseUrl: p.baseUrl ?? "",
     model: p.model ?? "",
@@ -101,6 +114,9 @@ export function draftToPatch(d: ProfileDraft): ModelProfilePatch {
     name: d.name.trim() || undefined,
     kind: d.kind,
     ...(d.cliEngine ? { cliEngine: d.cliEngine } : {}),
+    ...(d.cliEngine === "custom"
+      ? { cliCommand: d.cliCommand.trim(), cliArgsTemplate: d.cliArgsTemplate.trim() }
+      : {}),
     ...(d.apiProtocol ? { apiProtocol: d.apiProtocol } : {}),
     baseUrl: d.baseUrl.trim(),
     model: d.model.trim(),
@@ -122,11 +138,17 @@ export function profileEngine(p: Pick<PublicModelProfile, "kind" | "cliEngine">)
   return p.kind === "cli" ? (p.cliEngine ?? "claude") : "api";
 }
 
-export function hostOf(url?: string): string | undefined {
-  if (!url) return undefined;
+/** Option label for the compact model pickers (Home composer / Deep-Dive steer bar). */
+export function formatProfileOption(p: PublicModelProfile): string {
+  const tag = p.kind === "cli" ? `CLI · ${p.cliEngine ?? "claude"}` : `API · ${p.apiProtocol ?? "openai"}`;
+  return `${p.name} (${tag}${p.model ? ` · ${p.model}` : ""})`;
+}
+
+export function hostOf(baseUrl?: string): string {
+  if (!baseUrl?.trim()) return "";
   try {
-    return new URL(url).host;
+    return new URL(baseUrl.trim()).host;
   } catch {
-    return url;
+    return baseUrl.trim();
   }
 }

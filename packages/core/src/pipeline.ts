@@ -22,6 +22,12 @@ export const PIPELINE_TEMPLATES: Record<PipelineTemplateId, PipelineTemplate> = 
     requirePlanApproval: false,
     requireOutboxSignoff: false,
   },
+  lean: {
+    id: "lean",
+    stages: ["implement", "review", "rebase"],
+    requirePlanApproval: false,
+    requireOutboxSignoff: false,
+  },
   standard: {
     id: "standard",
     stages: ["plan", "implement", "review", "rebase"],
@@ -93,7 +99,22 @@ export function selectEngineForStage(
   if (!trippedEngines?.includes(base) || base === "mock") return base;
   // Skip a tripped engine: prefer a healthy real engine in default order, else keep the original.
   const whitelist = resolveAllowedEngineWhitelist(repo, { tripped: trippedEngines });
-  const healthy = (["claude", "codex", "gemini", "opencode"] as WorkerEngineId[]).find(
+  const healthy = (
+    [
+      "claude",
+      "codex",
+      "gemini",
+      "opencode",
+      "dsh",
+      "grok",
+      "pi",
+      "qwen",
+      "aider",
+      "goose",
+      "kimi",
+      "cursor",
+    ] as WorkerEngineId[]
+  ).find(
     (e) => e !== base && !trippedEngines.includes(e) && (!whitelist || whitelist.includes(e)),
   );
   return healthy ?? base;

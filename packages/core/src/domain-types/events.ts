@@ -14,6 +14,7 @@ import type { WatchdogDecision, WatchdogSignal, WorkerStreamEvent } from "./work
 
 export type KernelEvent =
   | { type: "repo_updated"; repo: RepoConfig; timestamp: string }
+  | { type: "repo_deleted"; repoId: string; timestamp: string }
   | { type: "trigger_ingested"; trigger: Trigger; timestamp: string }
   | { type: "thread_routed"; ticketId: string; triggerId: string; message: string; timestamp: string }
   | { type: "ticket_created"; ticket: Ticket; timestamp: string }

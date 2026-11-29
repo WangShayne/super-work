@@ -1,5 +1,7 @@
 import { existsSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { rm } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join, resolve, sep } from "node:path";
 import {
   classifyPlaybookHealth,
   detectRepoDefaults,
@@ -26,7 +28,7 @@ import type {
   VerificationStrategy,
   WorkerEngineId,
 } from "@super-work/core";
-import { detectGitLocalMetadata } from "@super-work/drivers";
+import { detectGitLocalMetadata, scanRepoStarterContext } from "@super-work/drivers";
 import { type ServerRouteContext, normalizeHooksConfig } from "./context.ts";
 import { registerRepoImportRoutes } from "./repo-import-routes.ts";
 
@@ -65,13 +67,17 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
     if (!isDir) {
       return c.json({ error: `Directory does not exist: ${abs}` }, 400);
     }
-    const gitMeta = await detectGitLocalMetadata(abs);
+    const savedSetup = await stateStore.getSystemSetting<import("@super-work/core").SystemSetupConfig>("setup_config");
+    const knownGitlabHostUrls = (savedSetup?.gitlabConnections ?? []).map((g) => g.hostUrl);
+    const gitMeta = await detectGitLocalMetadata(abs, knownGitlabHostUrls);
     return c.json({
       detected: detectRepoDefaults(abs),
       gitMeta: {
         isGitRepo: gitMeta.isGitRepo,
         currentBranch: gitMeta.currentBranch,
         githubRepo: gitMeta.githubRepo,
+        gitlabProjectPath: gitMeta.gitlabProjectPath,
+        gitlabHostUrl: gitMeta.gitlabHostUrl,
       },
     });
   });
@@ -101,6 +107,8 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
       mode: body.mode ?? pp?.mode ?? "observe",
       autonomyPreset: expandPreset ? preset : undefined,
       githubRepo: body.githubRepo,
+      gitlabProjectPath: body.gitlabProjectPath?.trim() || undefined,
+      gitlabHostUrl: body.gitlabHostUrl?.trim() || undefined,
       defaultTemplate: body.defaultTemplate ?? "standard",
       defaultTddMode: Boolean(body.defaultTddMode),
       deliveryGatePolicy:
@@ -162,7 +170,9 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
     };
     await stateStore.upsertRepo(repo);
     const syncedRepo = (await kernel.syncRepoContract(repo.id).catch(() => repo)) ?? repo;
-    return c.json({ repo: withAutonomyPreset(syncedRepo) }, 201);
+    const outRepo = withAutonomyPreset(syncedRepo);
+    kernel.notifyRepoUpdated?.(outRepo);
+    return c.json({ repo: outRepo }, 201);
   });
 
   app.patch("/api/repos/:id", async (c) => {
@@ -238,6 +248,14 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
         patch.githubRepo !== undefined
           ? patch.githubRepo.trim() || undefined
           : existing.githubRepo,
+      gitlabProjectPath:
+        patch.gitlabProjectPath !== undefined
+          ? patch.gitlabProjectPath?.trim() || undefined
+          : existing.gitlabProjectPath,
+      gitlabHostUrl:
+        patch.gitlabHostUrl !== undefined
+          ? patch.gitlabHostUrl?.trim() || undefined
+          : existing.gitlabHostUrl,
       autoCleanupWorktree: patch.autoCleanupWorktree ?? existing.autoCleanupWorktree ?? true,
       defaultTddMode:
         patch.defaultTddMode !== undefined
@@ -336,11 +354,92 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
       updatedAt: nowIso(),
     };
     await stateStore.upsertRepo(updated);
+    const outUpdated = withAutonomyPreset(updated);
+    kernel.notifyRepoUpdated?.(outUpdated);
     // Switching to autonomous may unlock already-delivered, unpushed work: sweep in the background (idempotent).
     if (normalizeAutonomyPreset(updated.autonomyPreset) === "autonomous") {
       void kernel.reconcileAutonomousReleases?.().catch(() => {});
     }
-    return c.json({ repo: withAutonomyPreset(updated) });
+    return c.json({ repo: outUpdated });
+  });
+
+  app.delete("/api/repos/:id", async (c) => {
+    const id = c.req.param("id");
+    const existing = await stateStore.getRepo(id);
+    if (!existing) {
+      return c.json({ error: "Repository not found" }, 404);
+    }
+
+    const body = (await c.req.json().catch(() => ({}))) as {
+      deleteDiskFiles?: unknown;
+      confirmRepoName?: unknown;
+    };
+    const deleteDiskFiles = body.deleteDiskFiles === true;
+    const confirmRepoName =
+      typeof body.confirmRepoName === "string" ? body.confirmRepoName.trim() : "";
+
+    const resolvedRoot = resolve(existing.rootPath);
+    const selfRepoRoot = kernel.getSelfReloadState?.().selfRepoRoot
+      ? resolve(kernel.getSelfReloadState().selfRepoRoot!)
+      : undefined;
+    const dataDirAbs = resolve(kernel.dataDir);
+    const homeAbs = resolve(homedir());
+
+    const overlapsPath = (a: string, b: string) =>
+      a === b || a.startsWith(`${b}${sep}`) || b.startsWith(`${a}${sep}`);
+
+    if (deleteDiskFiles) {
+      if (confirmRepoName !== existing.name) {
+        return c.json(
+          { error: `Type repository name '${existing.name}' to confirm deleting disk files` },
+          400,
+        );
+      }
+      if (selfRepoRoot && overlapsPath(resolvedRoot, selfRepoRoot)) {
+        return c.json(
+          { error: "Deleting source files of the host self-hosting repository is forbidden" },
+          400,
+        );
+      }
+      if (overlapsPath(resolvedRoot, dataDirAbs)) {
+        return c.json(
+          { error: "Refusing to delete directory overlapping super-work dataDir" },
+          400,
+        );
+      }
+      const depth = resolvedRoot.split(sep).filter(Boolean).length;
+      if (resolvedRoot === "/" || resolvedRoot === homeAbs || depth < 2) {
+        return c.json({ error: `Refusing to delete protected system path: ${resolvedRoot}` }, 400);
+      }
+    }
+
+    const deleted = await kernel.deleteRepo(id);
+    if (!deleted) {
+      return c.json({ error: "Repository not found" }, 404);
+    }
+
+    // Best-effort cleanup of spilled artifact files confined within dataDir
+    for (const uri of deleted.artifactUris) {
+      const candidate = resolve(uri.startsWith("/") ? uri : join(dataDirAbs, "artifacts", uri));
+      if (candidate.startsWith(`${dataDirAbs}${sep}`)) {
+        await rm(candidate, { force: true }).catch(() => {});
+      }
+    }
+
+    let diskDeleted = false;
+    if (deleteDiskFiles && existsSync(resolvedRoot)) {
+      await rm(resolvedRoot, { recursive: true, force: true });
+      diskDeleted = true;
+    }
+
+    return c.json({
+      deleted: true,
+      repoId: id,
+      deletedTickets: deleted.deletedTickets,
+      cleanedWorktrees: deleted.cleanedWorktrees,
+      stoppedPreviews: deleted.stoppedPreviews,
+      diskDeleted,
+    });
   });
 
   app.get("/api/repos/:id/blueprints", async (c) => {
@@ -351,6 +450,21 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return c.json({ error: msg }, msg.includes("not found") ? 404 : 400);
+    }
+  });
+
+  app.get("/api/repos/:id/starter-context", async (c) => {
+    const id = c.req.param("id");
+    const repo = await stateStore.getRepo(id);
+    if (!repo) {
+      return c.json({ error: "Repository not found" }, 404);
+    }
+    try {
+      const context = await scanRepoStarterContext(repo);
+      return c.json({ context });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 500);
     }
   });
 

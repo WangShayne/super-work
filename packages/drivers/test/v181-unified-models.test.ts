@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "bun:test";
 import {
+  BUILTIN_CLI_PROFILE_IDS,
   type CliScanReport,
   type ModelProfile,
   type StageRun,
@@ -104,11 +105,12 @@ describe("v1.8.1 model registry: pure helpers", () => {
       ],
     } as CliScanReport;
     expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "claude", enabled: false }, scan)).toEqual({ ready: false, detail: "disabled" });
-    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "gemini", enabled: true }, scan)).toEqual({ ready: false, detail: "CLI not installed" });
-    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "claude", enabled: true }, scan)).toEqual({ ready: true, detail: "logged in" });
-    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "codex", enabled: true }, scan)).toEqual({ ready: false, detail: "CLI not logged in" });
-    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "codex", enabled: true, apiKey: "k", baseUrl: "https://r" }, scan)).toEqual({ ready: true, detail: "CLI + custom relay" });
-    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "codex", enabled: true, hasApiKey: true }, scan)).toEqual({ ready: true, detail: "CLI + custom key" });
+    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "gemini", enabled: true }, scan)).toEqual({ ready: false, detail: "CLI not installed", installed: false });
+    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "claude", enabled: true }, scan)).toEqual({ ready: true, detail: "logged in", installed: true });
+    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "codex", enabled: true }, scan)).toEqual({ ready: false, detail: "CLI not logged in", installed: true });
+    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "codex", enabled: true, apiKey: "k", baseUrl: "https://r" }, scan)).toEqual({ ready: true, detail: "CLI + custom relay", installed: true });
+    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "codex", enabled: true, hasApiKey: true }, scan)).toEqual({ ready: true, detail: "CLI + custom key", installed: true });
+    expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "custom", cliCommand: "my-agent", enabled: true }, scan)).toEqual({ ready: true, detail: "custom CLI (my-agent)", installed: true });
     expect(evaluateModelProfileReadiness({ kind: "cli", cliEngine: "opencode", enabled: true }, null).ready).toBe(true);
 
     const api = { kind: "api" as const, enabled: true, baseUrl: "https://x/v1", model: "m" };
@@ -172,7 +174,7 @@ describe("v1.8.1 model registry: pure helpers", () => {
     expect(normalizeSystemSetupConfig(baseSetup({ llmPreset: "claude_cli" })).controlModelId).toBe("cli_claude");
     expect(normalizeSystemSetupConfig(baseSetup({ llmPreset: "codex_cli" })).controlModelId).toBe("cli_codex");
     expect(normalizeSystemSetupConfig(baseSetup({ llmPreset: "heuristic" })).controlModelId).toBe("heuristic");
-    expect(normalizeSystemSetupConfig(null).modelProfiles).toHaveLength(4);
+    expect(normalizeSystemSetupConfig(null).modelProfiles).toHaveLength(BUILTIN_CLI_PROFILE_IDS.length);
   });
 
   it("falls back to heuristic/auto for dangling role ids", () => {

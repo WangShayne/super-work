@@ -1,5 +1,6 @@
 import { countDiffLines } from "../arena.ts";
 import { selectRelevantCasesForContext } from "../casebook.ts";
+import { estimateAdaptiveTicketBudgetUsd } from "../intake.ts";
 import { resolveSteerModelFields } from "../model-registry.ts";
 import { OutboxProcessor } from "../outbox.ts";
 import { getPipelineTemplate } from "../pipeline.ts";
@@ -214,11 +215,12 @@ export async function intakeRequirementOp(
   }
 
   const single = plan.singleSpec!;
+  const resolvedTemplate = input.template ?? single.template;
   const ticket = await createDirectTicketSynced(ctx, {
     repoId: input.repoId,
     title: plan.title,
     description: single.description,
-    template: input.template ?? single.template,
+    template: resolvedTemplate,
     tddMode: input.tddMode ?? single.tddMode,
     deliveryGatePolicy: input.deliveryGatePolicy,
     allowedPaths: single.allowedPaths,
@@ -227,7 +229,9 @@ export async function intakeRequirementOp(
     preferredModelId: input.preferredModelId,
     modelOverride: input.modelOverride,
     effortOverride: input.effortOverride,
-    maxCostUsd: input.maxBudgetUsd,
+    maxCostUsd:
+      input.maxBudgetUsd ??
+      estimateAdaptiveTicketBudgetUsd(single.allowedPaths, resolvedTemplate),
     ...(single.refactorGuard ? { refactorGuard: single.refactorGuard } : {}),
   });
   return { route: "single_ticket", plan, ticket };

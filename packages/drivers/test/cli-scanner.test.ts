@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "bun:test";
+import { BUILTIN_CLI_PROFILE_IDS } from "@super-work/core";
 import { CliEnvironmentScanner, type CliCommandRunner } from "../src/index.ts";
 
 describe("CliEnvironmentScanner", () => {
@@ -72,7 +73,7 @@ describe("CliEnvironmentScanner", () => {
     });
 
     const report = await scanner.scanAll();
-    expect(report.tools).toHaveLength(7);
+    expect(report.tools).toHaveLength(BUILTIN_CLI_PROFILE_IDS.length + 3);
     expect(report.recommendedImplementEngine).toBe("claude");
     expect(report.recommendedReviewEngine).toBe("codex");
 
@@ -187,5 +188,31 @@ describe("CliEnvironmentScanner", () => {
     expect(opencode.authSummary).toBe("providers: openai, anthropic");
     expect(opencode.localDefaultModel).toBe("openai/gpt-5.6-sol");
     expect(opencode.localDefaultEffort).toBe("xhigh");
+  });
+
+  it("discovers DeepSeek Harness (dsh) via ~/.dsh/profiles/node_modules fallback when not on PATH", async () => {
+    const home = await mkdtemp(join(tmpdir(), "sw-dsh-home-"));
+    tempDirs.push(home);
+    const dshBinDir = join(home, ".dsh", "profiles", "node_modules", "@deepseek-ai", "dsh", "lib");
+    await mkdir(dshBinDir, { recursive: true });
+    await writeFile(join(dshBinDir, "bin.js"), "#!/usr/bin/env node\n", "utf8");
+    await writeFile(join(home, ".dsh", "settings.yaml"), "agent-default-model: {}\n", "utf8");
+
+    const scanner = new CliEnvironmentScanner({
+      homeDir: home,
+      which: () => null,
+      runCmd: async (cmd) => ({
+        exitCode: 0,
+        stdout: cmd[0]?.endsWith("bin.js") ? "0.1.0-rc.8" : "",
+        stderr: "",
+      }),
+    });
+
+    const report = await scanner.scanAll();
+    const dsh = report.tools.find((t) => t.id === "dsh")!;
+    expect(dsh.installed).toBe(true);
+    expect(dsh.version).toBe("0.1.0-rc.8");
+    expect(dsh.authenticated).toBe(true);
+    expect(dsh.authSummary).toBe("local dsh profile ready");
   });
 });

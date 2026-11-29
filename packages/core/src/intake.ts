@@ -4,6 +4,7 @@ import {
   type AvailableRepoSummary,
 } from "./epic.ts";
 import { normalizeScopePattern } from "./mandate.ts";
+import { milestonePathsOverlap } from "./milestone.ts";
 import type {
   CampaignDirection,
   EpicDeliveryMode,
@@ -321,17 +322,24 @@ export function heuristicPlanRequirementIntake(
   const refactorGuard = inferRefactorGuardFromRequirement(reqText);
   const acceptanceCriteria = extractAcceptanceCriteria(reqText, input.repo);
   const looksTinyDocs =
-    allowedPaths.every((p) => /\.(md|txt)$/i.test(p) || p.startsWith("docs/")) ||
+    allowedPaths.every((p) => /\.(md|txt|json|ya?ml)$/i.test(p) || p.startsWith("docs/")) ||
     /\b(?:typo|readme|docs?)\b|文案|错别字|文档/i.test(reqText);
-  const template: PipelineTemplateId =
-    input.defaultTemplate === "strict"
-      ? "strict"
-      : looksTinyDocs && reqText.length < 220
-        ? "fast"
-        : input.defaultTemplate;
   const tddMode = Boolean(
     input.defaultTddMode || /\btdd\b|测试先行|先写测试/i.test(reqText),
   );
+  const hitsSensitive = Boolean(
+    input.repo.sensitivePaths?.length &&
+      !allowedPaths.includes("**") &&
+      milestonePathsOverlap(allowedPaths, input.repo.sensitivePaths),
+  );
+  const template: PipelineTemplateId =
+    input.defaultTemplate === "strict"
+      ? "strict"
+      : looksTinyDocs && reqText.length < 260 && !hitsSensitive
+        ? "fast"
+        : input.defaultTemplate === "standard" && !tddMode && !hitsSensitive && !refactorGuard
+          ? "lean"
+          : input.defaultTemplate;
 
   return {
     route: "single_ticket",
@@ -489,10 +497,32 @@ export function normalizeRequirementIntakePlan(
     Array.isArray(rawSingle?.allowedPaths) && rawSingle.allowedPaths.length > 0
       ? Array.from(new Set(rawSingle.allowedPaths.map((p) => normalizeScopePattern(String(p))).filter(Boolean)))
       : fallbackSingle.allowedPaths;
-  const template: PipelineTemplateId =
-    rawSingle?.template === "fast" || rawSingle?.template === "standard" || rawSingle?.template === "strict"
+  const effectiveTdd =
+    typeof rawSingle?.tddMode === "boolean"
+      ? rawSingle.tddMode
+      : Boolean(fallbackInput.defaultTddMode || fallbackSingle.tddMode);
+  const hitsSensitive = Boolean(
+    fallbackInput.repo.sensitivePaths?.length &&
+      !allowedPaths.includes("**") &&
+      milestonePathsOverlap(allowedPaths, fallbackInput.repo.sensitivePaths),
+  );
+  const rawTpl: PipelineTemplateId =
+    rawSingle?.template === "fast" ||
+    rawSingle?.template === "lean" ||
+    rawSingle?.template === "standard" ||
+    rawSingle?.template === "strict"
       ? rawSingle.template
       : fallbackSingle.template;
+  // In approval-free modes, upgrade generic 'standard' to 'lean' (inline plan + cross-review)
+  // unless sensitive paths, TDD lock, or refactor guards warrant a separate plan stage.
+  const template: PipelineTemplateId =
+    fallbackInput.defaultTemplate !== "strict" &&
+    rawTpl === "standard" &&
+    !effectiveTdd &&
+    !hitsSensitive &&
+    !fallbackSingle.refactorGuard
+      ? "lean"
+      : rawTpl;
   const acceptanceCriteria =
     Array.isArray(rawSingle?.acceptanceCriteria) && rawSingle.acceptanceCriteria.length > 0
       ? rawSingle.acceptanceCriteria.map((c) => String(c).trim()).filter(Boolean)
@@ -507,10 +537,7 @@ export function normalizeRequirementIntakePlan(
     singleSpec: {
       description: String(rawSingle?.description ?? "").trim() || fallbackSingle.description,
       template,
-      tddMode:
-        typeof rawSingle?.tddMode === "boolean"
-          ? rawSingle.tddMode
-          : Boolean(fallbackInput.defaultTddMode || fallbackSingle.tddMode),
+      tddMode: effectiveTdd,
       allowedPaths: allowedPaths.length > 0 ? allowedPaths : ["**"],
       acceptanceCriteria,
       priority:
@@ -522,4 +549,20 @@ export function normalizeRequirementIntakePlan(
     },
     ...(probeSteps?.length ? { probeSteps } : {}),
   };
+}
+
+/** Adaptive default ceiling so multi-package tasks do not abort mid-turn on a tiny $2 cap. */
+export function estimateAdaptiveTicketBudgetUsd(
+  allowedPaths: readonly string[],
+  template: PipelineTemplateId,
+): number {
+  if (template === "fast") return 2.5;
+  if (allowedPaths.includes("**")) return 6.0;
+  const roots = new Set(
+    allowedPaths.map((p) => {
+      const segs = p.split("/").filter(Boolean);
+      return segs[0] === "packages" || segs[0] === "apps" ? `${segs[0]}/${segs[1] ?? ""}` : segs[0];
+    }),
+  );
+  return roots.size >= 2 ? 6.0 : 4.0;
 }

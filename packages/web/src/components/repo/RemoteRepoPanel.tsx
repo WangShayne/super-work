@@ -31,6 +31,8 @@ export function RemoteRepoPanel({ onClose, onImported }: RemoteRepoPanelProps) {
   const [targetDir, setTargetDir] = useState("");
   const [name, setName] = useState("");
   const [preset, setPreset] = useState<AutonomyPreset>("smart");
+  const [insecureTls, setInsecureTls] = useState(false);
+  const [saveGitlabConnection, setSaveGitlabConnection] = useState(true);
   const [verifying, setVerifying] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
@@ -48,7 +50,11 @@ export function RemoteRepoPanel({ onClose, onImported }: RemoteRepoPanelProps) {
     setError("");
     setVerified(null);
     try {
-      const res = await api.verifyRemote({ remoteUrl: remoteUrl.trim(), auth: auth() });
+      const res = await api.verifyRemote({
+        remoteUrl: remoteUrl.trim(),
+        auth: auth(),
+        insecureTls,
+      });
       setVerified(res);
       if (res.ok) {
         setBranch(res.defaultBranch ?? "");
@@ -75,6 +81,8 @@ export function RemoteRepoPanel({ onClose, onImported }: RemoteRepoPanelProps) {
         branch: branch || undefined,
         name: name.trim() || undefined,
         autonomyPreset: preset,
+        insecureTls,
+        saveGitlabConnection: mode === "token" && saveGitlabConnection,
       });
       setToken("");
       await onImported(res.repo);
@@ -147,6 +155,33 @@ export function RemoteRepoPanel({ onClose, onImported }: RemoteRepoPanelProps) {
             <ShieldCheck className="w-3 h-3" />
             {t("modal.repo.tokenHint")}
           </div>
+          {!/github\.com/i.test(remoteUrl) && (
+            <label className="flex items-start gap-2 text-[11px] text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={saveGitlabConnection}
+                onChange={(e) => setSaveGitlabConnection(e.target.checked)}
+                className="mt-0.5 rounded border-zinc-700 bg-zinc-950 text-indigo-500"
+              />
+              <span>{t("gitlab.saveSharedToken")}</span>
+            </label>
+          )}
+        </div>
+      )}
+      {!/github\.com/i.test(remoteUrl) && /^https:\/\//i.test(remoteUrl.trim()) && (
+        <label className="inline-flex items-center gap-2 text-[11px] text-zinc-400 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={insecureTls}
+            onChange={(e) => setInsecureTls(e.target.checked)}
+            className="rounded border-zinc-700 bg-zinc-950 text-indigo-500"
+          />
+          <span>{t("gitlab.insecureTlsLabel")}</span>
+        </label>
+      )}
+      {verified?.matchedGitlabConnectionName && (
+        <div className="text-[11px] text-emerald-300 font-mono">
+          {t("gitlab.matchedConn").replace("{name}", verified.matchedGitlabConnectionName)}
         </div>
       )}
       {mode === "ssh_key" && (
