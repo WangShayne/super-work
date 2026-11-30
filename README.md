@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v1.8.5-6366F1?style=flat-square" alt="Version v1.8.5" />
+  <img src="https://img.shields.io/badge/version-v1.9.0-6366F1?style=flat-square" alt="Version v1.9.0" />
   <img src="https://img.shields.io/badge/runtime-Bun_%3E%3D_1.3-18181B?style=flat-square&logo=bun" alt="Bun >= 1.3" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript Strict" />
   <img src="https://img.shields.io/badge/MCP-27_Tools-10B981?style=flat-square" alt="MCP 27 Tools" />
@@ -30,11 +30,11 @@ Inspired by the DeepSeek Harness team's essay *"Exploring Super-agent Design: To
 
 | Dimension | Multi-Tab Agent Babysitting | `super-work` Governed Autonomy |
 | :--- | :--- | :--- |
-| **Workspace safety** | Agents edit your working tree directly and collide | Every ticket runs in an isolated `git worktree` + macOS Seatbelt / Linux `bwrap` sandbox |
-| **Model & cost strategy** | Locked into one vendor CLI or one API tool | **Dual-Harness Model Pool**: mix subscription CLIs (`claude`, `codex`, `opencode`, `gemini`) and HTTP APIs (`DeepSeek`, `OpenAI`, `Anthropic`, `Ollama`) per role |
-| **Quality assurance** | Self-reported "tests pass" claims | Deterministic host gates (impact-scoped tests, `$PORT` runtime smoke, CDP headless browser + pixel visual diff) + blind cross-model review |
-| **Human attention** | Constant prompt babysitting and raw log scrolling | Structured live execution feed + high-signal **Needs You** inbox (`Approve` · `Answer` · `Unblock`) |
-| **Delivery & rollback** | Manual branch juggling or risky direct pushes | Risk-scored **Transactional Outbox**, **Speculative Merge Train**, 1-click lossless **Milestone Squash/Tag/Push**, and **1-Click Safe Revert** |
+| **Workspace safety** | Agents edit your working tree directly and collide | Pre-warmed `git worktree` pool (`< 100ms` claim) + immutable `Mandate` + macOS Seatbelt / Linux `bwrap` sandbox |
+| **Model & cost strategy** | Locked into one vendor CLI or one API tool | **Dual-Harness Pool + Per-Repo Allowlist**: mix 12 built-in CLIs & HTTP APIs per role, with per-repo model overrides, compliance allowlists, and empirical leaderboard routing |
+| **Quality assurance** | Self-reported "tests pass" claims | **Concurrent Gate + Blind Diff Review** (fast-fail `350ms` abort saves tokens) + impact-scoped tests, `$PORT` smoke, and CDP visual diff |
+| **Human attention** | Constant prompt babysitting and raw log scrolling | **Rich Context Intake** (paste screenshots, `@file` fuzzy picker, Issue/PR/MR URL resolution) + structured live feed + **Needs You** inbox |
+| **Delivery & rollback** | Manual branch juggling or risky direct pushes | Risk-scored **Outbox**, **Speculative Merge Train**, **GitHub PR & Private GitLab MR Full-Duplex Follow-Up**, lossless **Squash Release**, and **1-Click Revert** |
 
 ---
 
@@ -121,28 +121,28 @@ super-work do "Add CSV export to telemetry digest" --milestone v1.9.0
 
 ## Core Capabilities
 
-### 1. Consumer-Simple Surface, Pro Engine Room
+### 1. Consumer-Simple Surface, Rich-Context Multi-Project Command Center
 - **Home Workspace**:
-  - **Hero Composer**: Natural-language Smart Intake, toggleable/cancellable starter chips (`Fix a bug` · `Build a feature` · `Safe refactor` · `Cut a release`), explicit `scope:<glob>` tokens, and autonomy dial (`Guarded` / `Smart` / `Autonomous`).
-  - **Needs You Inbox**: Every human interruption maps to three clear verbs — **Approve**, **Answer**, or **Unblock** — with low-risk batch triage.
-  - **Live Work & SSE Replay**: Running missions show a live elapsed timer, structured tool/thought/gate headlines (never raw JSON dumps), and an expandable inline **Live** console backed by a server-side per-ticket SSE replay buffer (`GET /api/events`) that survives page refreshes.
-- **DeepDive Drawer**: Phase-aware live execution cockpit (`Streaming live` / `Awaiting your decision` / `Execution finished`) with category filters, inline human decision cards at the top of the drawer, per-file Diff Studio + line-anchored **Review Basket**, hidden-ref **Stage Checkpoints**, **Live Worktree Previews**, and a permanent bottom **Live Steer** bar.
-- **History & Collapsible Engine Room**: Release & ticket timelines, interactive Swimlane + SVG **DAG Studio**, 5-item Settings Essentials, `⌘K` **Chief-of-Staff** Q&A, and an expandable **Developer / Engine Room** for Contracts, Playbook/Casebook, Routines/Campaigns, Worktrees/Merge Train, Flight Recorder, System Doctor, and Golden Evals.
+  - **Rich-Context Hero Composer**: Paste/drag/upload UI screenshots (native vision pass-through + automatic vision digest fallback for text-only models), `@` fuzzy repository file/directory autocomplete (auto-merged into `Mandate.allowedPaths`), automatic GitHub / private GitLab Issue·PR·MR URL context resolution, repo-aware starter pills, and the `Guarded` / `Smart` / `Autonomous` dial.
+  - **Multi-Project Bar & Needs You Inbox**: Instant switching between `All Projects` and individual repos; every human interruption maps to **Approve**, **Answer**, or **Unblock** (with Rich Context attachments supported directly in reply cards).
+  - **Live Work & SSE Replay**: Running missions show a live elapsed timer, structured step headlines, and an expandable inline **Live** console backed by a server-side per-ticket SSE replay buffer (`GET /api/events`) and monotonic `eventRevision` sync.
+- **DeepDive Drawer**: Phase-aware live execution cockpit with category filters, inline top-of-drawer decision cards, per-file Diff Studio + line-anchored **Review Basket**, hidden-ref **Stage Checkpoints**, **Live Worktree Previews**, and a Rich-Context **Live Steer** bar.
+- **History & Collapsible Engine Room**: Release & ticket timelines, interactive Swimlane + SVG **DAG Studio**, Settings Essentials, `⌘K` **Chief-of-Staff** Q&A, and an expandable **Developer / Engine Room**.
 
-### 2. Unified Model Pool & Role-First Studio
-- **CLI & API as Equal Peers**: Local CLIs (`claude`, `codex`, `opencode`, `gemini`) and HTTP API profiles (`DeepSeek`, `OpenAI-compatible`, `Anthropic-compatible`, `Ollama`) live as peer `ModelProfile` entries in one pool.
-- **Role-First Assignment**: Bind any ready profile to **Control** (routing, decomposition, Watchdog), **Implement** (sandboxed coding), and **Cross-Review** (independent verification) — or use **1-Click Smart Recipes** (*API Control + Subscription CLI Coding*, *Dual-CLI Heterogeneous Review*, *Pure API*, *Smart Auto-Pool*).
-- **Anti-Pattern Advisor & Live `/models` Discovery**: Automatically warns against same-model self-review blind spots with 1-click heterogeneous fixes, probes upstream `/models` & `/model` endpoints (`POST /api/setup/models`) so you click real model IDs instead of typing them, and supports per-CLI custom relay gateways without touching `~/.claude` or `~/.codex`.
+### 2. Unified Model Pool, Per-Repo Compliance Lock & Empirical Leaderboard
+- **12 Mainstream CLIs & HTTP APIs as Equal Peers**: Built-in support for 12 coding CLIs (`claude`, `codex`, `opencode`, `gemini`, `dsh`, `grok`, `pi`, `qwen`, `aider`, `goose`, `kimi`, `cursor` + `custom` CLI template) alongside HTTP APIs (`DeepSeek`, `OpenAI-compatible`, `Anthropic-compatible`, `Ollama`).
+- **Per-Repo Model Overrides & Strict Allowlist Fence**: Override Control / Implement / Review models per repository and optionally enable **Strict Model Allowlist Lock** to hard-fence commercial/private repos from unapproved public models across triage, coding, review, vision digest, and fallback.
+- **Empirical Performance Leaderboard & Adaptive Routing**: Aggregates real SQLite `StageRun` first-pass gate rates, median duration, average cost, and breaker trips (`All Projects` vs `Current Repo`; `< 3` runs keep neutral cold-start protection before feeding `auto` pool weighting).
 
-### 3. Defense-in-Depth Isolation & Deterministic Gates
-- **Isolated `git worktree` Pool**: Automatic monorepo `node_modules` / `packages/*` symlink mirroring, `setupCommands` warmup, concurrency quotas, daily budget caps, and automatic GC.
-- **Immutable `Mandate` & OS Native Sandboxes**: Enforces `allowedPaths` and `forbiddenPaths` (`.env*`, `*.pem`, `*.key`, immutable `super-work.json`) via macOS `sandbox-exec` (Seatbelt) and Linux `bwrap`, plus `--tdd` red-green read-only `lockedTestPaths`. Out-of-scope edits stay quarantined in the worktree so you can **Expand Mandate & Continue** without re-burning tokens.
+### 3. Warm Worktree Pool, Concurrent Gate+Review & Defense-in-Depth Isolation
+- **Pre-Warmed `git worktree` Pool & Concurrent Gate + Blind Review**: Lazily pre-warms 1 symlinked & `setupCommands`-bootstrapped worktree per active repo (`< 100ms` claim via `git worktree move`); runs deterministic verification gates **in parallel** with heterogeneous diff review (`Promise.all`) — promoting straight to `rebase` when both pass or aborting review within `350ms` on gate failure to save tokens.
+- **Immutable `Mandate` & OS Native Sandboxes**: Enforces `allowedPaths` and `forbiddenPaths` (`.env*`, `*.pem`, `*.key`, immutable `super-work.json`) via macOS `sandbox-exec` (Seatbelt) and Linux `bwrap`, plus `--tdd` read-only `lockedTestPaths` and 1-click **Expand Mandate & Continue**.
 - **Multi-Layer Verification**: Impact-scoped static/unit gates (`impact_scoped`), ephemeral dynamic-port runtime **Smoke Gate** (`smokeCheck`), and zero-dependency **CDP Headless Browser + PNG Pixel Visual Diff Gate** (`browserCheck`).
 
-### 4. Multi-Scale Autonomous Workflows & Self-Healing
-- **Smart Requirement Intake**: Probes repository symbols and git history (`ReadOnlyRepoProber`) to route requests into a `single_ticket`, a concurrent multi-package/cross-repo `epic_dag` (with `HandoverDigest` contracts), or a quantitative `goal_campaign` loop (with monotonic regression rollback).
-- **Scheduled Probe-to-Promote `Routines`**: Cron or interval patrols inspect isolated worktrees on schedule — exiting silently with zero ticket noise when healthy, and promoting a ticket only when concrete fixes or high-signal hazards are found.
-- **Adaptive Watchdog 2.0 & Circuit Breakers**: Detects stream silence, repeated errors, and `A → B → A` diff oscillation; extends deadlines for active progress, switches engines on trips (15m transient vs 24h persistent quota/auth cooldowns), and resolves rebase conflicts via a **3-Way Semantic Conflict Resolver**.
+### 4. Multi-Scale Workflows, Full-Duplex PR/MR Follow-Up & Self-Healing
+- **Smart Requirement Intake**: Probes repository symbols and git history (`ReadOnlyRepoProber`) to route requests into a `lean` / `standard` `single_ticket`, a concurrent multi-package/cross-repo `epic_dag`, or a quantitative `goal_campaign` loop.
+- **GitHub PR & Self-Hosted GitLab MR Full-Duplex Follow-Up**: Ingests GitHub inline diff review comments (`pulls/:number/comments`) and private GitLab MR notes, inline diff `discussions`, and failed CI job trace tails; `super-work`-owned PRs/MRs auto-fix up to 3 rounds, while external human PRs/MRs take over safely (fetching remote branches on demand) **only** when `@super-work` is explicitly mentioned.
+- **Scheduled `Routines` & Adaptive Watchdog 2.0**: Silent Cron patrols with zero ticket spam when clean, tiered engine circuit breakers (15m transient vs 24h persistent quota/auth cooldowns), and a **3-Way Semantic Conflict Resolver**.
 
 ### 5. Risk-Scored Delivery, 1-Click Release & Boot Canary
 - **Deterministic Risk Gate (`0–100`)**: Scores diff size, `sensitivePaths`, symbol fan-out, visual delta, and retries before queuing into the **Transactional Outbox** (`local_merge` or `push_and_create_pr`) and **Speculative Parallel Merge Train** (up to 3 stacked slots with automatic bisection and **1-Click Safe Revert** via `git revert -m 1`).
@@ -245,14 +245,14 @@ No environment variables are required to start — `super-work` persists model p
 
 | Domain | Key Endpoints |
 | :--- | :--- |
-| **Intake & Specs** | `POST /api/intake`, `POST /api/intake/preview`, `POST /api/specs/clarify`, `POST /api/chief/ask`, `POST /api/triggers` |
+| **Intake & Rich Context** | `POST /api/intake`, `POST /api/intake/preview`, `GET /api/repos/:id/files`, `POST /api/context/resolve-link`, `POST /api/specs/clarify`, `POST /api/chief/ask`, `POST /api/triggers` |
 | **Tickets & Execution** | `GET/POST /api/tickets`, `GET /api/tickets/:id`, `POST /api/tickets/:id/{steer,message,deliver,revert,cancel}`, `POST /api/epics{/preview}` |
 | **Review, Checkpoints & Previews** | `GET/POST /api/tickets/:id/review-comments`, `GET /api/tickets/:id/checkpoints`, `POST /api/tickets/:id/checkpoints/:cpId/restore`, `GET/POST/DELETE /api/previews` |
 | **Inbox, Outbox & Merge Train** | `GET /api/inbox`, `POST /api/inbox/:id/resolve`, `POST /api/inbox/batch-resolve`, `GET /api/outbox`, `GET /api/merge-train`, `POST /api/merge-train/{flush,:id/eject}` |
 | **Milestones, Campaigns & Routines** | `GET/POST /api/milestones`, `POST /api/milestones/:id/{release,cancel}`, `GET/POST /api/campaigns`, `GET/POST /api/routines`, `POST /api/routines/:id/run` |
-| **Repos, Memory & Evals** | `GET/POST /api/repos`, `POST /api/repos/detect`, `PATCH /api/repos/:id`, `POST /api/repos/:id/contract/{sync,export}`, `GET/POST /api/playbooks/hygiene{/prune}`, `GET /api/memory/search`, `GET/POST /api/evals/{cases,run}` |
-| **Models, System & Telemetry** | `GET /api/health`, `GET /api/setup/status`, `POST /api/setup/{quick-start,scan,configure,test-model,models}`, `GET/POST /api/system/{doctor,doctor/fix,engines,backups,reload}`, `GET /api/metrics`, `GET /api/digest` |
-| **Live Stream, MCP & Webhooks** | `GET /api/events` (SSE + per-ticket replay buffer), `GET/POST /api/mcp` (JSON-RPC 2.0), `POST /api/webhooks/{github,chatops}`, `GET/POST /api/webhooks/action` |
+| **Repos, GitLab, Memory & Evals** | `GET/POST /api/repos`, `PATCH/DELETE /api/repos/:id`, `GET /api/repos/:id/starter-context`, `GET/POST/DELETE /api/gitlab-connections`, `POST /api/repos/:id/contract/{sync,export}`, `GET /api/memory/search`, `GET/POST /api/evals/{cases,run}` |
+| **Models, Leaderboard & Telemetry** | `GET /api/health`, `GET /api/setup/status`, `POST /api/setup/{quick-start,scan,configure,test-model,models}`, `GET /api/system/leaderboard`, `GET/POST /api/system/{doctor,doctor/fix,engines,backups,reload}`, `GET /api/metrics`, `GET /api/digest` |
+| **Live Stream, MCP & Webhooks** | `GET /api/events` (SSE + per-ticket replay buffer), `GET/POST /api/mcp` (JSON-RPC 2.0), `POST /api/webhooks/{github,gitlab,chatops}`, `GET/POST /api/webhooks/action` |
 
 ---
 

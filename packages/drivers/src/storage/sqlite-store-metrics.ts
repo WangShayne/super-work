@@ -2,11 +2,15 @@
 import type { Database } from "bun:sqlite";
 import type {
   EngineMetricRow,
+  ModelEmpiricalStats,
+  ModelProfile,
+  RawStageRunMetricRow,
+  RawTicketMetricRow,
   RepoMetricsSummary,
   TicketStatus,
   WorkerEngineId,
 } from "@super-work/core";
-import { buildEngineCategoryMatrix } from "@super-work/core";
+import { buildEngineCategoryMatrix, buildModelEmpiricalLeaderboard } from "@super-work/core";
 import {
   mapCasebookRow,
   mapStageRunRow,
@@ -196,4 +200,79 @@ export async function getMetricsSummary(db: Database, repoId?: string, utcDatePr
     byEngine,
     engineMatrix,
   };
+}
+
+export function getModelEmpiricalStats(
+  db: Database,
+  profiles: readonly ModelProfile[],
+  repoId?: string,
+): ModelEmpiricalStats[] {
+  const runRows = (
+    repoId
+      ? db
+          .query(
+            `SELECT sr.ticket_id, t.repo_id, sr.stage, sr.engine, sr.model_profile_id, sr.status, sr.cost_usd, sr.started_at, sr.completed_at
+             FROM stage_runs sr
+             JOIN tickets t ON t.id = sr.ticket_id
+             WHERE COALESCE(t.is_epic, 0) = 0 AND t.repo_id = ?
+             ORDER BY sr.started_at ASC`,
+          )
+          .all(repoId)
+      : db
+          .query(
+            `SELECT sr.ticket_id, t.repo_id, sr.stage, sr.engine, sr.model_profile_id, sr.status, sr.cost_usd, sr.started_at, sr.completed_at
+             FROM stage_runs sr
+             JOIN tickets t ON t.id = sr.ticket_id
+             WHERE COALESCE(t.is_epic, 0) = 0
+             ORDER BY sr.started_at ASC`,
+          )
+          .all()
+  ) as Array<Record<string, unknown>>;
+
+  const ticketRows = (
+    repoId
+      ? db
+          .query(
+            `SELECT id, repo_id, status, stage_retries, reverted_at, active_engine, active_model_id
+             FROM tickets
+             WHERE COALESCE(is_epic, 0) = 0 AND repo_id = ?`,
+          )
+          .all(repoId)
+      : db
+          .query(
+            `SELECT id, repo_id, status, stage_retries, reverted_at, active_engine, active_model_id
+             FROM tickets
+             WHERE COALESCE(is_epic, 0) = 0`,
+          )
+          .all()
+  ) as Array<Record<string, unknown>>;
+
+  const stageRuns: RawStageRunMetricRow[] = runRows.map((r) => ({
+    ticketId: String(r.ticket_id),
+    repoId: String(r.repo_id),
+    stage: String(r.stage),
+    engine: String(r.engine) as WorkerEngineId,
+    ...(r.model_profile_id ? { modelProfileId: String(r.model_profile_id) } : {}),
+    status: String(r.status),
+    costUsd: Number(r.cost_usd ?? 0),
+    startedAt: String(r.started_at),
+    ...(r.completed_at ? { completedAt: String(r.completed_at) } : {}),
+  }));
+
+  const tickets: RawTicketMetricRow[] = ticketRows.map((t) => ({
+    id: String(t.id),
+    repoId: String(t.repo_id),
+    status: String(t.status),
+    stageRetries: Number(t.stage_retries ?? 0),
+    ...(t.reverted_at ? { revertedAt: String(t.reverted_at) } : {}),
+    ...(t.active_engine ? { activeEngine: String(t.active_engine) as WorkerEngineId } : {}),
+    ...(t.active_model_id ? { activeModelId: String(t.active_model_id) } : {}),
+  }));
+
+  return buildModelEmpiricalLeaderboard({
+    profiles,
+    stageRuns,
+    tickets,
+    repoId,
+  });
 }

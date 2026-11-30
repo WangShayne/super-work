@@ -58,6 +58,8 @@ export interface WorkerTurnInput {
   /** Custom CLI binary & argv template when engine === 'custom'. */
   cliCommand?: string;
   cliArgsTemplate?: string;
+  /** v1.9.0 Staged local image file paths for multimodal CLI / API workers (also added to readOnlyPaths). */
+  imagePaths?: string[];
 }
 
 export type WatchdogSignalKind =

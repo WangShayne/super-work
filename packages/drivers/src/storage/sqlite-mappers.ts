@@ -127,8 +127,13 @@ export function mapRepoRow(r: Record<string, unknown>): RepoConfig {
       ? (JSON.parse(String(r.blueprints_json)) as TaskBlueprint[])
       : undefined,
     verificationStrategy: normalizeVerificationStrategy(r.verification_strategy),
+    controlModelId: r.control_model_id ? String(r.control_model_id) : undefined,
     implementModelId: r.implement_model_id ? String(r.implement_model_id) : undefined,
     reviewModelId: r.review_model_id ? String(r.review_model_id) : undefined,
+    enforceModelAllowlist: Boolean(r.enforce_model_allowlist),
+    allowedModelIds: r.allowed_model_ids_json
+      ? (JSON.parse(String(r.allowed_model_ids_json)) as string[])
+      : undefined,
     autonomyPreset: normalizeAutonomyPreset(r.autonomy_preset),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),

@@ -10,6 +10,11 @@ import { createDefaultMandate, mandateScopesOverlap, matchesPathScope } from "./
 import { resolveModelPreference } from "./model-registry.ts";
 import { getFirstStage } from "./pipeline.ts";
 import { formatPlaybookContext } from "./playbook.ts";
+import {
+  hasExplicitSuperWorkMention,
+  mergeAllowedPathsWithMentions,
+  mergeInlineRichContext,
+} from "./rich-context.ts";
 import type {
   ControlPlaneLLM,
   CreateEpicInput,
@@ -141,8 +146,14 @@ export class EventIntakeRouter {
       return { action: "ignored_triage", trigger, thread, reason: "Ignored [super-work] bot message" };
     }
 
-    // Bind unsubscribed github_pr / github_ci threads automatically by branch or PR number
-    if (!thread.subscribedTicketId && (input.source === "github_pr" || input.source === "github_ci")) {
+    const isPrOrMrSource =
+      input.source === "github_pr" ||
+      input.source === "github_ci" ||
+      input.source === "gitlab_mr" ||
+      input.source === "gitlab_ci";
+
+    // Bind unsubscribed GitHub PR / GitLab MR / CI threads automatically when branch or PR/MR number belongs to super-work
+    if (!thread.subscribedTicketId && isPrOrMrSource) {
       const branchFromPayload =
         typeof input.payload?.branch === "string" ? input.payload.branch : undefined;
       const prNumFromPayload =
@@ -164,6 +175,22 @@ export class EventIntakeRouter {
             updatedAt: ts,
           };
           await this.stateStore.upsertThread(thread);
+        }
+      }
+
+      // Safety guardrail (v1.9.0): External human-authored PRs/MRs are NEVER hijacked silently.
+      // Only take over an external PR/MR when a comment explicitly mentions `@super-work`.
+      if (!thread.subscribedTicketId) {
+        const isCiOnly = input.source === "github_ci" || input.source === "gitlab_ci";
+        if (isCiOnly || !hasExplicitSuperWorkMention(input.rawText)) {
+          return {
+            action: "ignored_triage",
+            trigger,
+            thread,
+            reason: isCiOnly
+              ? "Ignored external PR/MR CI failure without existing super-work ownership"
+              : "Ignored external PR/MR comment without explicit @super-work mention",
+          };
         }
       }
     }
@@ -220,6 +247,8 @@ export class EventIntakeRouter {
         existingTicket.status === "delivered" &&
         (input.source === "github_pr" ||
           input.source === "github_ci" ||
+          input.source === "gitlab_mr" ||
+          input.source === "gitlab_ci" ||
           (input.source === "web" && Boolean(existingTicket.prNumber)));
 
       if (canFollowupDeliveredPr) {
@@ -340,7 +369,9 @@ export class EventIntakeRouter {
           return { action: "proposed", trigger, thread, ticket: pausedTicket, inboxItem };
         }
 
-        // auto mode: reactivate the same branch/PR for lightweight fixup -> verify -> push + comment_pr
+        // auto mode: reactivate the same branch/PR/MR for lightweight fixup -> verify -> push + comment_pr
+        const prLabel =
+          input.source === "gitlab_mr" || input.source === "gitlab_ci" ? "GitLab MR" : "GitHub PR";
         const reactivated: Ticket = {
           ...existingTicket,
           status: "queued",
@@ -351,7 +382,7 @@ export class EventIntakeRouter {
           inlineMemory: {
             ...existingTicket.inlineMemory,
             threadUpdates,
-            activeHint: `Address GitHub PR feedback / CI failure on existing branch ${existingTicket.branchName ?? ""}:\n${trigger.rawText}`,
+            activeHint: `Address ${prLabel} feedback / CI failure on existing branch ${existingTicket.branchName ?? ""}:\n${trigger.rawText}`,
           },
           updatedAt: ts,
         };
@@ -423,6 +454,23 @@ export class EventIntakeRouter {
     const ticketTitle = proposal.title || trigger.title;
     const ticketDesc = proposal.description || trigger.rawText;
 
+    const externalPrBranch =
+      (trigger.source === "github_pr" || trigger.source === "gitlab_mr") &&
+      typeof trigger.payload.branch === "string" &&
+      trigger.payload.branch.trim()
+        ? trigger.payload.branch.trim()
+        : undefined;
+    const externalPrNumber =
+      (trigger.source === "github_pr" || trigger.source === "gitlab_mr") &&
+      typeof trigger.payload.prNumber === "number"
+        ? trigger.payload.prNumber
+        : undefined;
+    const externalPrUrl =
+      (trigger.source === "github_pr" || trigger.source === "gitlab_mr") &&
+      typeof trigger.payload.prUrl === "string"
+        ? trigger.payload.prUrl
+        : undefined;
+
     const ticket: Ticket = {
       id: newId("tkt"),
       repoId: repo.id,
@@ -433,6 +481,9 @@ export class EventIntakeRouter {
         typeof trigger.payload.issueNumber === "number"
           ? trigger.payload.issueNumber
           : undefined,
+      ...(externalPrBranch ? { branchName: externalPrBranch } : {}),
+      ...(externalPrNumber !== undefined ? { prNumber: externalPrNumber } : {}),
+      ...(externalPrUrl ? { prUrl: externalPrUrl } : {}),
       title: ticketTitle,
       description: ticketDesc,
       status: isObserve ? "proposed" : dependsOn.length > 0 ? "waiting_deps" : "queued",
@@ -447,16 +498,19 @@ export class EventIntakeRouter {
       riskThreshold: repo.riskThreshold,
       taskCategory: classifyTaskCategory(ticketTitle, ticketDesc, mandate.allowedPaths),
       impactSummary: semantic.impactSummary,
-      inlineMemory: {
-        goal: ticketDesc,
-        acceptanceCriteria: proposal.acceptanceCriteria,
-        stageNotes: [],
-        threadUpdates: semantic.transitiveWarnings.map((w) => ({
-          triggerId: newId("imp"),
-          message: w,
-          createdAt: ts,
-        })),
-      },
+      inlineMemory: mergeInlineRichContext(
+        {
+          goal: ticketDesc,
+          acceptanceCriteria: proposal.acceptanceCriteria,
+          stageNotes: [],
+          threadUpdates: semantic.transitiveWarnings.map((w) => ({
+            triggerId: newId("imp"),
+            message: w,
+            createdAt: ts,
+          })),
+        },
+        { textForMentions: ticketDesc },
+      ),
       costUsd: 0,
       priority: proposal.priority ?? 1,
       createdAt: ts,
@@ -555,11 +609,16 @@ export class EventIntakeRouter {
     };
     await this.stateStore.upsertThread(thread);
 
+    const baseAllowed =
+      effectiveInput.allowedPaths && effectiveInput.allowedPaths.length > 0
+        ? effectiveInput.allowedPaths
+        : ["**"];
     const mandate = createDefaultMandate({
-      allowedPaths:
-        effectiveInput.allowedPaths && effectiveInput.allowedPaths.length > 0
-          ? effectiveInput.allowedPaths
-          : ["**"],
+      allowedPaths: mergeAllowedPathsWithMentions(
+        baseAllowed,
+        effectiveInput.mentionedPaths,
+        effectiveInput.description,
+      ),
       forbiddenPaths: [...(repo.forbiddenPaths ?? []), ...(effectiveInput.forbiddenPaths ?? [])],
       maxCostUsd: effectiveInput.maxCostUsd ?? 2.0,
       maxDurationSec: effectiveInput.maxDurationSec ?? 600,
@@ -640,16 +699,27 @@ export class EventIntakeRouter {
       impactSummary: semantic.impactSummary,
       modelOverride: effectiveInput.modelOverride?.trim() || undefined,
       effortOverride: effectiveInput.effortOverride,
-      inlineMemory: {
-        goal: effectiveInput.description,
-        acceptanceCriteria: effectiveInput.acceptanceCriteria ?? [],
-        stageNotes: [],
-        threadUpdates: semantic.transitiveWarnings.map((w) => ({
-          triggerId: newId("imp"),
-          message: w,
-          createdAt: ts,
-        })),
-      },
+      ...(effectiveInput.branchName?.trim() ? { branchName: effectiveInput.branchName.trim() } : {}),
+      ...(effectiveInput.prNumber !== undefined ? { prNumber: effectiveInput.prNumber } : {}),
+      ...(effectiveInput.prUrl?.trim() ? { prUrl: effectiveInput.prUrl.trim() } : {}),
+      inlineMemory: mergeInlineRichContext(
+        {
+          goal: effectiveInput.description,
+          acceptanceCriteria: effectiveInput.acceptanceCriteria ?? [],
+          stageNotes: [],
+          threadUpdates: semantic.transitiveWarnings.map((w) => ({
+            triggerId: newId("imp"),
+            message: w,
+            createdAt: ts,
+          })),
+        },
+        {
+          attachments: effectiveInput.attachments,
+          resolvedLinks: effectiveInput.resolvedLinks,
+          mentionedPaths: effectiveInput.mentionedPaths,
+          textForMentions: effectiveInput.description,
+        },
+      ),
       costUsd: 0,
       priority: 1,
       createdAt: ts,

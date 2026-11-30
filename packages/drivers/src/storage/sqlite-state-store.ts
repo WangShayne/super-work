@@ -39,7 +39,7 @@ import {
   mapOutboxRow,
 } from "./sqlite-mappers.ts";
 import { Database } from "bun:sqlite";
-import { getDailyRepoSpendUsd, getMetricsSummary } from "./sqlite-store-metrics.ts";
+import { getDailyRepoSpendUsd, getMetricsSummary, getModelEmpiricalStats } from "./sqlite-store-metrics.ts";
 import { indexMemoryDocument, searchMemoryByMatch } from "./sqlite-store-memory.ts";
 import { saveCheckpoint, getCheckpoint, listCheckpoints, markCheckpointsCleaned, listReviewComments, saveReviewComment, updateReviewCommentStatus, saveEvalCase, getEvalCase, listEvalCases, deleteEvalCase, saveEvalRun, getEvalRun, listEvalRuns } from "./sqlite-store-quality.ts";
 import { saveMilestone, getMilestone, listMilestones, saveCampaign, getCampaign, listCampaigns, deleteCampaign, saveCampaignWave, listCampaignWaves, saveMergeTrainEntry, getMergeTrainEntry, listMergeTrainEntries, nextMergeTrainPosition } from "./sqlite-store-milestones.ts";
@@ -365,6 +365,13 @@ export class SqliteStateStore implements StateStore {
 
   async getMetricsSummary(repoId?: string, utcDatePrefix?: string): Promise<RepoMetricsSummary> {
     return getMetricsSummary(this.db, repoId, utcDatePrefix);
+  }
+
+  async getModelEmpiricalStats(
+    profiles: readonly import("@super-work/core").ModelProfile[],
+    repoId?: string,
+  ): Promise<import("@super-work/core").ModelEmpiricalStats[]> {
+    return getModelEmpiricalStats(this.db, profiles, repoId);
   }
 
 

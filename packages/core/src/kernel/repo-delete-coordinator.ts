@@ -73,6 +73,13 @@ export async function deleteRepoOp(
     }
   }
 
+  if (ctx.workspace.cleanupWarmWorktrees) {
+    const warmCleaned = await ctx.workspace
+      .cleanupWarmWorktrees(repoId, repo.rootPath)
+      .catch(() => 0);
+    cleanedWorktrees += warmCleaned;
+  }
+
   // 3. Cascade delete repository metadata & child entities from StateStore
   if (!ctx.stateStore.deleteRepo) {
     throw new Error("StateStore implementation does not support deleteRepo");

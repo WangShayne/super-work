@@ -149,6 +149,36 @@ export class MemoryManager {
       );
     }
 
+    if (ticket.inlineMemory.mentionedPaths && ticket.inlineMemory.mentionedPaths.length > 0) {
+      sections.push(
+        `\n## Pinned Repository Files (@mentions)\nThe user explicitly referenced these paths — inspect them first:\n${ticket.inlineMemory.mentionedPaths.map((p) => `- \`${p}\``).join("\n")}`,
+      );
+    }
+
+    if (ticket.inlineMemory.resolvedLinks && ticket.inlineMemory.resolvedLinks.length > 0) {
+      const linkBlocks = ticket.inlineMemory.resolvedLinks.map((lnk) => {
+        const header = `### [${lnk.provider.toUpperCase()} ${lnk.kind.toUpperCase()} #${lnk.number}] ${lnk.title} (${lnk.state ?? "open"})`;
+        const meta = `URL: ${lnk.url}${lnk.branchName ? ` | Branch: \`${lnk.branchName}\`` : ""}${lnk.author ? ` | Author: @${lnk.author}` : ""}`;
+        const body = lnk.bodyExcerpt ? `Description:\n${lnk.bodyExcerpt.slice(0, 1200)}` : "";
+        const comments = lnk.commentsSummary ? `Recent Discussion:\n${lnk.commentsSummary.slice(0, 1200)}` : "";
+        return [header, meta, body, comments].filter(Boolean).join("\n");
+      });
+      sections.push(`\n## Linked Issue / PR / MR Context\n${linkBlocks.join("\n\n")}`);
+    }
+
+    if (ticket.inlineMemory.attachments && ticket.inlineMemory.attachments.length > 0) {
+      const attLines = ticket.inlineMemory.attachments.map((att, i) => {
+        const loc = att.storagePath ? ` (read-only image file: \`${att.storagePath}\`)` : "";
+        const digest = att.visionDigest?.trim()
+          ? `\n  Visual Digest: ${att.visionDigest.trim().slice(0, 1000)}`
+          : "";
+        return `- Screenshot #${i + 1}: \`${att.fileName}\` (${att.mimeType}, ${Math.max(1, Math.round(att.byteSize / 1024))} KB)${loc}${digest}`;
+      });
+      sections.push(
+        `\n## Attached Screenshots & Visual Context\n${attLines.join("\n")}`,
+      );
+    }
+
     if (stage === "review" && opts.reviewEvidence) {
       sections.push(`\n${formatReviewEvidence(opts.reviewEvidence)}`);
     }

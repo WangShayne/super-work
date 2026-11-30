@@ -81,7 +81,11 @@ import type {
   WorktreeGcResult,
   ModelConnectionTestResult,
   ModelDiscoveryResult,
+  ModelEmpiricalStats,
   ModelProfilePatch,
+  ContextImageAttachment,
+  ResolvedExternalLink,
+  RepoFileMatchItem,
   RepoGitMeta,
   RemoteGitAuth,
   PickDirectoryResponse,
@@ -213,11 +217,17 @@ export const api = {
       | "sensitivePaths"
       | "blueprints"
       | "hooks"
+      | "controlModelId"
       | "implementModelId"
       | "reviewModelId"
+      | "enforceModelAllowlist"
+      | "allowedModelIds"
     > & {
+      controlModelId?: string | null;
       implementModelId?: string | null;
       reviewModelId?: string | null;
+      enforceModelAllowlist?: boolean | null;
+      allowedModelIds?: string[] | null;
       maxConcurrentWorkers?: number | null;
       dailyBudgetUsd?: number | null;
       conventions?: string | null;
@@ -275,6 +285,43 @@ export const api = {
     request<{ context: import("./types.ts").RepoStarterContext }>(
       `/api/repos/${repoId}/starter-context`,
     ),
+
+  searchRepoFiles: (repoId: string, q = "", limit = 16) => {
+    const params = new URLSearchParams({ q, limit: String(limit) });
+    return request<{ files: RepoFileMatchItem[] }>(
+      `/api/repos/${encodeURIComponent(repoId)}/files?${params.toString()}`,
+    );
+  },
+
+  uploadContextAttachment: (payload: {
+    fileName?: string;
+    mimeType?: string;
+    dataBase64: string;
+  }) =>
+    request<{ attachment: ContextImageAttachment }>("/api/context/attachments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getContextAttachmentUrl: (id: string) => {
+    const token = getAuthToken();
+    return token
+      ? `/api/context/attachments/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`
+      : `/api/context/attachments/${encodeURIComponent(id)}`;
+  },
+
+  resolveContextLink: (url: string) =>
+    request<{ link: ResolvedExternalLink }>("/api/context/resolve-link", {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    }),
+
+  getModelLeaderboard: (repoId?: string) => {
+    const qs = repoId && repoId !== "__all__" ? `?repoId=${encodeURIComponent(repoId)}` : "";
+    return request<{ repoId: string | null; stats: ModelEmpiricalStats[] }>(
+      `/api/setup/model-leaderboard${qs}`,
+    );
+  },
 
   addPlaybook: (
     repoId: string,
@@ -575,7 +622,14 @@ export const api = {
 
   steerTicket: (
     ticketId: string,
-    payload: { instruction: string; preferredEngine?: EnginePreference; preferredModelId?: string },
+    payload: {
+      instruction: string;
+      preferredEngine?: EnginePreference;
+      preferredModelId?: string;
+      attachments?: ContextImageAttachment[];
+      resolvedLinks?: ResolvedExternalLink[];
+      mentionedPaths?: string[];
+    },
   ) =>
     request<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ticketId)}/steer`, {
       method: "POST",
@@ -673,6 +727,9 @@ export const api = {
       arenaWinnerId?: string;
       selectedOption?: string;
       milestoneRelease?: MilestoneReleaseOptions;
+      attachments?: ContextImageAttachment[];
+      resolvedLinks?: ResolvedExternalLink[];
+      mentionedPaths?: string[];
     },
   ) =>
     request<{ item: InboxItem; ticket: Ticket }>(`/api/inbox/${id}/resolve`, {
@@ -686,6 +743,9 @@ export const api = {
         arenaWinnerId: options?.arenaWinnerId,
         selectedOption: options?.selectedOption,
         milestoneRelease: options?.milestoneRelease,
+        attachments: options?.attachments,
+        resolvedLinks: options?.resolvedLinks,
+        mentionedPaths: options?.mentionedPaths,
       }),
     }),
 

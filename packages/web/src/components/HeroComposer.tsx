@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api } from "../api.ts";
 import { useI18n, type TranslationKey } from "../i18n.tsx";
+import { RichContextStrip, useRichContextController } from "./context/RichContextStrip.tsx";
 import type {
   AutonomyPreset,
   PublicModelProfile,
@@ -131,14 +132,33 @@ export function HeroComposer({
     };
   }, [repoId]);
   const requirement = text.trim();
+  const richCtx = useRichContextController({
+    repoId,
+    value: text,
+    onChange: (val) => {
+      dispatch({ type: "text", value: val });
+      if (plan) setPlan(null);
+    },
+    inputRef: textareaRef,
+  });
   const versionOk = !releaseMode || isSemver(version);
-  // Release mode may run with an empty box: changes already on main are squashed/tagged/pushed directly.
+  // Release mode may run with an empty box; Rich Context (screenshots / resolved links) may also dispatch directly.
   const canRun = Boolean(
-    repoId && (requirement || (releaseMode && isSemver(version))) && versionOk && busy === null,
+    repoId &&
+      (requirement ||
+        richCtx.attachments.length > 0 ||
+        richCtx.resolvedLinks.length > 0 ||
+        (releaseMode && isSemver(version))) &&
+      versionOk &&
+      busy === null,
   );
   const scope = parsePathList(scopePaths);
   const scopeTokens = formatScopeTokens(scope);
   const activePreset = inferAutonomyPreset(repo);
+  const allowedRepoSet =
+    repo?.enforceModelAllowlist && repo.allowedModelIds?.length
+      ? new Set(repo.allowedModelIds)
+      : null;
 
   const buildPayload = () => ({
     repoId,
@@ -148,16 +168,21 @@ export function HeroComposer({
     preferredRoute: "auto" as const,
     preferredModelId: modelId === "auto" ? undefined : modelId,
     maxBudgetUsd: Number(budget) > 0 ? Number(budget) : undefined,
+    ...(richCtx.attachments.length > 0 ? { attachments: richCtx.attachments } : {}),
+    ...(richCtx.resolvedLinks.length > 0 ? { resolvedLinks: richCtx.resolvedLinks } : {}),
+    ...(richCtx.mentionedPaths.length > 0 ? { mentionedPaths: richCtx.mentionedPaths } : {}),
   });
 
-  const onChangeText = (value: string) => {
+  const onChangeText = (value: string, cursor?: number | null) => {
     dispatch({ type: "text", value });
+    richCtx.syncCursorMention(value, cursor);
     if (plan) setPlan(null);
   };
 
   const clearComposer = () => {
     dispatch({ type: "clear" });
     setScopePaths("");
+    richCtx.clearRichContext();
     setPlan(null);
     setError("");
   };
@@ -251,6 +276,7 @@ export function HeroComposer({
         await onSubmitted(res.route);
       }
       dispatch({ type: "clear" });
+      richCtx.clearRichContext();
       setPlan(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -261,15 +287,25 @@ export function HeroComposer({
 
   return (
     <section className="w-full space-y-3">
-      <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-4 shadow-xl shadow-black/30 focus-within:border-indigo-500/60 focus-within:ring-2 focus-within:ring-indigo-500/15 transition space-y-3">
+      <div
+        onDragOver={richCtx.onDragOver}
+        onDragLeave={richCtx.onDragLeave}
+        onDrop={richCtx.onDrop}
+        className="rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-4 shadow-xl shadow-black/30 focus-within:border-indigo-500/60 focus-within:ring-2 focus-within:ring-indigo-500/15 transition space-y-3"
+      >
         <div className="relative">
           <textarea
             ref={textareaRef}
             rows={4}
             value={text}
             disabled={!repo}
-            onChange={(e) => onChangeText(e.target.value)}
+            onPaste={richCtx.onPaste}
+            onChange={(e) => onChangeText(e.target.value, e.target.selectionStart)}
+            onClick={(e) => richCtx.syncCursorMention(text, e.currentTarget.selectionStart)}
             onKeyDown={(e) => {
+              if (richCtx.onKeyDownIntercept(e)) {
+                return;
+              }
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                 e.preventDefault();
                 void handleRun();
@@ -299,6 +335,8 @@ export function HeroComposer({
             </button>
           )}
         </div>
+
+        {repo && <RichContextStrip {...richCtx.stripProps} />}
 
         {plan && (
           <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/5 px-3 py-2 text-xs space-y-1.5">
@@ -526,7 +564,7 @@ export function HeroComposer({
                 >
                   <option value="auto">{t("composer.engineAuto")}</option>
                   {modelProfiles
-                    .filter((p) => p.ready)
+                    .filter((p) => p.ready && (!allowedRepoSet || allowedRepoSet.has(p.id)))
                     .map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}

@@ -6,6 +6,7 @@ import type {
   CliEngineId,
   EngineModelProfile,
   EnginePreference,
+  ModelEmpiricalStats,
   ModelProfile,
   PublicModelProfile,
   WorkerEngineId,
@@ -96,6 +97,77 @@ export function isLocalModelEndpoint(baseUrl?: string): boolean {
 
 export function profileDriverEngine(profile: Pick<ModelProfile, "kind" | "cliEngine">): WorkerEngineId {
   return profile.kind === "cli" ? (profile.cliEngine ?? "claude") : "api";
+}
+
+const VISION_CLI_ENGINES = new Set<CliEngineId>([
+  "claude",
+  "codex",
+  "gemini",
+  "opencode",
+  "qwen",
+  "kimi",
+  "cursor",
+]);
+
+/** True when a ModelProfile natively accepts image inputs (CLI multimodal or Vision API). */
+export function isVisionCapableProfile(
+  profile: Pick<ModelProfile, "kind" | "cliEngine" | "apiProtocol" | "model" | "supportsVision">,
+): boolean {
+  if (typeof profile.supportsVision === "boolean") return profile.supportsVision;
+  if (profile.kind === "cli") {
+    return VISION_CLI_ENGINES.has(profile.cliEngine ?? "claude");
+  }
+  const m = (profile.model ?? "").trim().toLowerCase();
+  if (!m) return false;
+  if (profile.apiProtocol === "deepseek") {
+    return /\b(vl|vision)\b/.test(m);
+  }
+  if (profile.apiProtocol === "anthropic") {
+    return true;
+  }
+  if (profile.apiProtocol === "ollama") {
+    return /(llava|vl|vision|gemma3|minicpm-v|pixtral|moondream)/.test(m);
+  }
+  // OpenAI-compatible
+  if (/(deepseek-chat|deepseek-reasoner|deepseek-coder|text-embedding|bge-|qwen2\.5-coder)/.test(m)) {
+    return false;
+  }
+  return /(gpt-4o|gpt-4\.1|gpt-4\.5|gpt-5|o1|o3|o4|claude|gemini|vl|vision|pixtral|omni)/.test(m);
+}
+
+/** True when a repository enforces a strict model compliance allowlist. */
+export function isRepoAllowlistEnforced(
+  repo?: Pick<RepoConfig, "enforceModelAllowlist" | "allowedModelIds"> | null,
+): boolean {
+  return Boolean(repo?.enforceModelAllowlist);
+}
+
+/**
+ * Resolves the effective ControlPlane model id for a repository, respecting per-repo override
+ * and strict compliance allowlist (falls back to offline 'heuristic' when global model is disallowed).
+ */
+export function resolveEffectiveControlModelId(
+  repo: Pick<RepoConfig, "controlModelId" | "enforceModelAllowlist" | "allowedModelIds"> | null | undefined,
+  setupConfig: SystemSetupConfig | null | undefined,
+  scanReport?: CliScanReport | null,
+): string {
+  const profiles = setupConfig?.modelProfiles ?? [];
+  const rawChoice = repo?.controlModelId?.trim() || setupConfig?.controlModelId?.trim() || "heuristic";
+  if (!isRepoAllowlistEnforced(repo)) {
+    return rawChoice;
+  }
+  if (rawChoice === "heuristic") return "heuristic";
+  const allowed = new Set((repo?.allowedModelIds ?? []).map((s) => s.trim()).filter(Boolean));
+  if (allowed.has(rawChoice)) {
+    const p = profiles.find((item) => item.id === rawChoice && item.enabled !== false);
+    if (p && evaluateModelProfileReadiness(p, scanReport).ready) {
+      return rawChoice;
+    }
+  }
+  const firstAllowedReady = profiles.find(
+    (p) => allowed.has(p.id) && p.enabled !== false && evaluateModelProfileReadiness(p, scanReport).ready,
+  );
+  return firstAllowedReady?.id ?? "heuristic";
 }
 
 /** Same mask shape as the server's maskApiKey (first 3 + **** + last 4). */
@@ -390,7 +462,10 @@ export function resolveSteerModelFields(
 export interface StageModelSelectionInput {
   stage: StageKind;
   ticket: Pick<Ticket, "activeModelId" | "preferredModelId" | "failedEngines">;
-  repo: Pick<RepoConfig, "implementModelId" | "reviewModelId">;
+  repo: Pick<
+    RepoConfig,
+    "implementModelId" | "reviewModelId" | "enforceModelAllowlist" | "allowedModelIds"
+  >;
   setupConfig?: SystemSetupConfig | null;
   availableEngines: WorkerEngineId[];
   trippedEngines?: WorkerEngineId[];
@@ -404,19 +479,55 @@ export interface StageModelSelectionInput {
   /** True when a concrete (non-'auto') legacy engine was requested; suppresses profile auto-pool. */
   explicitEngine?: boolean;
   scanReport?: CliScanReport | null;
+  /** v1.9.0 Empirical leaderboard scores for adaptive auto-pool ranking (cold-start protected). */
+  empiricalStats?: ReadonlyMap<string, Pick<ModelEmpiricalStats, "implementRuns" | "compositeScore">>;
+  /** v1.9.0 True when task carries screenshot attachments (prioritizes multimodal profiles in auto mode). */
+  hasImages?: boolean;
 }
 
 function archKey(p: ModelProfile): string {
   return p.kind === "cli" ? `cli:${p.cliEngine ?? "claude"}` : `api:${p.apiProtocol ?? "openai"}`;
 }
 
-/** Resolves {engine, profile?}; profile is undefined when the legacy engine path should apply. */
+function orderAutoCandidates(
+  pool: readonly ModelProfile[],
+  empiricalStats?: ReadonlyMap<string, Pick<ModelEmpiricalStats, "implementRuns" | "compositeScore">>,
+  hasImages?: boolean,
+): ModelProfile[] {
+  if (pool.length <= 1) return [...pool];
+  const indexed = pool.map((profile, idx) => {
+    const stat = empiricalStats?.get(profile.id);
+    const score = stat ? (stat.implementRuns >= 3 ? stat.compositeScore : 72) : 72;
+    const visionOk = hasImages ? (isVisionCapableProfile(profile) ? 1 : 0) : 0;
+    return { profile, idx, score, visionOk };
+  });
+  indexed.sort((a, b) => {
+    if (b.visionOk !== a.visionOk) return b.visionOk - a.visionOk;
+    if (empiricalStats && empiricalStats.size > 0 && b.score !== a.score) return b.score - a.score;
+    return a.idx - b.idx;
+  });
+  return indexed.map((x) => x.profile);
+}
+
+/** Resolves {engine, profile?, blockedByAllowlist?}; profile is undefined when legacy path applies. */
 export function resolveStageModelSelection(
   input: StageModelSelectionInput,
-): { engine: WorkerEngineId; profile?: ModelProfile } {
-  const profiles = input.setupConfig?.modelProfiles ?? [];
+): { engine: WorkerEngineId; profile?: ModelProfile; blockedByAllowlist?: boolean } {
+  const allProfiles = input.setupConfig?.modelProfiles ?? [];
   const fallback = input.legacyEngine ?? input.availableEngines[0] ?? "claude";
-  if (profiles.length === 0) return { engine: fallback };
+  const enforceAllowlist = isRepoAllowlistEnforced(input.repo);
+  const allowedSet = enforceAllowlist
+    ? new Set((input.repo.allowedModelIds ?? []).map((s) => s.trim()).filter(Boolean))
+    : null;
+
+  if (allProfiles.length === 0) {
+    return enforceAllowlist ? { engine: fallback, blockedByAllowlist: true } : { engine: fallback };
+  }
+
+  const profiles = allowedSet ? allProfiles.filter((p) => allowedSet.has(p.id)) : allProfiles;
+  if (enforceAllowlist && profiles.length === 0) {
+    return { engine: fallback, blockedByAllowlist: true };
+  }
 
   const byId = (id?: string) => (id ? profiles.find((p) => p.id === id && p.enabled !== false) : undefined);
   const isReview = input.stage === "review";
@@ -432,12 +543,14 @@ export function resolveStageModelSelection(
     );
   };
   const hit = (p: ModelProfile) => ({ engine: profileDriverEngine(p), profile: p });
-  /** Explicit picks bypass workerAutoPool but not tripped/failed engines (legacy failover handles those). */
+  /** Explicit picks bypass workerAutoPool but still require usable readiness & non-tripped engine. */
   const pinned = (id?: string): ModelProfile | undefined => {
     const p = byId(id);
     if (!p) return undefined;
     const eng = profileDriverEngine(p);
-    return tripped.has(eng) || failed.has(eng) ? undefined : p;
+    if (tripped.has(eng) || failed.has(eng)) return undefined;
+    if (enforceAllowlist && !usable(p)) return undefined;
+    return p;
   };
 
   if (!isReview) {
@@ -446,8 +559,17 @@ export function resolveStageModelSelection(
     const roleId = input.repo.implementModelId ?? input.setupConfig?.implementModelId;
     const role = roleId && roleId !== "auto" ? pinned(roleId) : undefined;
     if (role) return hit(role);
+    if (enforceAllowlist) {
+      const allowedPool = orderAutoCandidates(
+        profiles.filter((p) => p.enabled !== false && usable(p)),
+        input.empiricalStats,
+        input.hasImages,
+      );
+      return allowedPool[0] ? hit(allowedPool[0]) : { engine: fallback, blockedByAllowlist: true };
+    }
     if (roleId !== "auto") return { engine: fallback };
-    const pool = profiles.filter((p) => p.enabled !== false && p.workerAutoPool !== false && usable(p));
+    const rawPool = profiles.filter((p) => p.enabled !== false && p.workerAutoPool !== false && usable(p));
+    const pool = orderAutoCandidates(rawPool, input.empiricalStats, input.hasImages);
     // A concrete legacy engine preference narrows 'auto' to the profiles of that engine.
     const pick = input.explicitEngine ? pool.find((p) => profileDriverEngine(p) === fallback) : pool[0];
     return pick ? hit(pick) : { engine: fallback };
@@ -456,11 +578,27 @@ export function resolveStageModelSelection(
   const roleId = input.repo.reviewModelId ?? input.setupConfig?.reviewModelId;
   const role = roleId && roleId !== "auto" ? pinned(roleId) : undefined;
   if (role) return hit(role);
+  if (enforceAllowlist) {
+    const allowedPool = orderAutoCandidates(
+      profiles.filter((p) => p.enabled !== false && usable(p)),
+      input.empiricalStats,
+      false,
+    );
+    if (allowedPool.length === 0) return { engine: fallback, blockedByAllowlist: true };
+    const implAllowed = allProfiles.find((p) => p.id === input.implementProfileId);
+    const pickAllowed = implAllowed
+      ? allowedPool.find((p) => archKey(p) !== archKey(implAllowed)) ??
+        allowedPool.find((p) => p.id !== implAllowed.id) ??
+        allowedPool[0]!
+      : allowedPool[0]!;
+    return hit(pickAllowed);
+  }
   if (roleId !== "auto") return { engine: fallback };
 
-  const pool = profiles.filter((p) => p.enabled !== false && p.workerAutoPool !== false && usable(p));
+  const rawPool = profiles.filter((p) => p.enabled !== false && p.workerAutoPool !== false && usable(p));
+  const pool = orderAutoCandidates(rawPool, input.empiricalStats, false);
   if (pool.length === 0) return { engine: fallback };
-  const impl = byId(input.implementProfileId);
+  const impl = allProfiles.find((p) => p.id === input.implementProfileId);
   if (!impl) {
     const diffEngine = input.implementEngine
       ? pool.find((p) => profileDriverEngine(p) !== input.implementEngine)

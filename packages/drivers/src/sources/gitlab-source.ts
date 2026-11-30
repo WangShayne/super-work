@@ -91,6 +91,27 @@ async function gitlabFetchJson<T>(
   return (await res.json()) as T;
 }
 
+async function gitlabFetchText(
+  conn: GitLabHostConnection,
+  apiPath: string,
+  timeoutMs = 12_000,
+): Promise<string> {
+  const base = normalizeGitlabHostUrl(conn.hostUrl);
+  const token = conn.accessToken?.trim() ?? "";
+  const url = `${base}/api/v4${apiPath.startsWith("/") ? apiPath : `/${apiPath}`}`;
+  const fetchOpts: RequestInit & { tls?: { rejectUnauthorized?: boolean } } = {
+    headers: {
+      ...(token ? { "PRIVATE-TOKEN": token } : {}),
+    },
+    signal: AbortSignal.timeout(timeoutMs),
+    ...(conn.insecureTls ? { tls: { rejectUnauthorized: false } } : {}),
+  };
+  const res = await fetch(url, fetchOpts as RequestInit);
+  if (!res.ok) return "";
+  const raw = await res.text();
+  return redactSecrets(raw, token ? [token] : []);
+}
+
 export async function testGitlabHostConnection(conn: GitLabHostConnection): Promise<{
   ok: boolean;
   latencyMs: number;
@@ -374,6 +395,122 @@ export class GitLabPollingSource {
           },
         });
         if (nRes.action !== "duplicate") count += 1;
+      }
+    }
+
+    // 2. Poll open Merge Requests for inline diff discussions, review notes, and failed CI pipelines
+    const openMrs = await gitlabFetchJson<
+      Array<{
+        iid: number;
+        title: string;
+        source_branch: string;
+        target_branch?: string;
+        web_url?: string;
+        head_pipeline?: { id?: number; status?: string };
+      }>
+    >(conn, `/projects/${encodedProj}/merge_requests?state=opened&per_page=20`).catch(() => []);
+
+    for (const mr of openMrs) {
+      // 2a. MR discussions (both general comments and line-anchored inline diff notes)
+      const discussions = await gitlabFetchJson<
+        Array<{
+          id: string;
+          notes?: Array<{
+            id: number;
+            body?: string;
+            system?: boolean;
+            author?: { username?: string };
+            position?: {
+              new_path?: string;
+              old_path?: string;
+              new_line?: number | null;
+              old_line?: number | null;
+            } | null;
+          }>;
+        }>
+      >(conn, `/projects/${encodedProj}/merge_requests/${mr.iid}/discussions?per_page=30`).catch(
+        () => [],
+      );
+
+      for (const disc of discussions) {
+        for (const note of disc.notes ?? []) {
+          const body = (note.body ?? "").trim();
+          if (note.system || !body || body.includes("[super-work]")) continue;
+          const filePath = note.position?.new_path || note.position?.old_path;
+          const lineNo = note.position?.new_line ?? note.position?.old_line ?? undefined;
+          const loc = filePath ? `${filePath}${lineNo ? `:${lineNo}` : ""}` : undefined;
+          const formatted = loc
+            ? `[Inline MR Review on ${loc}]${note.author?.username ? ` (@${note.author.username})` : ""}:\n${body}`
+            : body;
+          const mRes = await this.kernel.ingestTrigger({
+            repoId: repo.id,
+            source: "gitlab_mr",
+            externalRef: `gl:${projectPath}:mr:${mr.iid}:note:${note.id}`,
+            threadKey: `gl:${projectPath}:mr:${mr.iid}`,
+            title: loc ? `MR !${mr.iid} inline review (${loc})` : `MR !${mr.iid} comment`,
+            rawText: formatted,
+            payload: {
+              prNumber: mr.iid,
+              branch: mr.source_branch,
+              prUrl: mr.web_url,
+              filePath,
+              line: lineNo,
+              author: note.author?.username,
+              gitlabProjectPath: projectPath,
+            },
+          });
+          if (mRes.action !== "duplicate") count += 1;
+        }
+      }
+
+      // 2b. Failed GitLab CI pipelines on open MR
+      const pipelines = await gitlabFetchJson<
+        Array<{ id: number; status: string; sha?: string }>
+      >(conn, `/projects/${encodedProj}/merge_requests/${mr.iid}/pipelines?per_page=3`).catch(
+        () => [],
+      );
+      const latestPipe = pipelines[0] ?? (mr.head_pipeline?.id ? { id: mr.head_pipeline.id, status: mr.head_pipeline.status ?? "" } : undefined);
+      if (latestPipe && latestPipe.status === "failed") {
+        const failedJobs = await gitlabFetchJson<
+          Array<{ id: number; name: string; stage?: string }>
+        >(conn, `/projects/${encodedProj}/pipelines/${latestPipe.id}/jobs?scope[]=failed`).catch(
+          () => [],
+        );
+        const jobNames = failedJobs.map((j) => j.name).join(",") || "pipeline";
+        let traceTail = "";
+        if (failedJobs[0]?.id) {
+          const fullTrace = await gitlabFetchText(
+            conn,
+            `/projects/${encodedProj}/jobs/${failedJobs[0].id}/trace`,
+          ).catch(() => "");
+          if (fullTrace.trim()) {
+            traceTail = fullTrace.trim().slice(-1500);
+          }
+        }
+        const ciRaw = [
+          `Failing GitLab CI pipeline #${latestPipe.id} on branch ${mr.source_branch}: ${jobNames}`,
+          traceTail ? `\nFailed Job Log (tail):\n${traceTail}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        const ciRes = await this.kernel.ingestTrigger({
+          repoId: repo.id,
+          source: "gitlab_ci",
+          externalRef: `gl:${projectPath}:mr:${mr.iid}:ci_fail:${latestPipe.id}:${jobNames}`,
+          threadKey: `gl:${projectPath}:mr:${mr.iid}`,
+          title: `GitLab CI failed on MR !${mr.iid}: ${mr.title}`,
+          rawText: ciRaw,
+          payload: {
+            prNumber: mr.iid,
+            branch: mr.source_branch,
+            prUrl: mr.web_url,
+            pipelineId: latestPipe.id,
+            failedJobs: failedJobs.map((j) => j.name),
+            gitlabProjectPath: projectPath,
+          },
+        });
+        if (ciRes.action !== "duplicate") count += 1;
       }
     }
 

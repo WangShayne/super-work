@@ -7,6 +7,7 @@ import { getPipelineTemplate } from "../pipeline.ts";
 import { formatPlaybookContext } from "../playbook.ts";
 import type { DirectTicketInput } from "../ports.ts";
 import { evaluateTicketRisk } from "../risk.ts";
+import { mergeAllowedPathsWithMentions, mergeInlineRichContext } from "../rich-context.ts";
 import { applyClarificationAnswers, buildHeuristicSpecClarification } from "../spec-studio.ts";
 import type {
   CasebookEntry,
@@ -98,6 +99,24 @@ export async function onOutboxTicketDeliveredOp(
           branchName: currentTicket.branchName,
         },
         createdAt: existingPrThread?.createdAt ?? prTs,
+        updatedAt: prTs,
+      });
+    }
+    if (repo.gitlabProjectPath && currentTicket.prNumber) {
+      const mrThreadKey = `gl:${repo.gitlabProjectPath}:mr:${currentTicket.prNumber}`;
+      const existingMrThread = await ctx.stateStore.getThreadByKey(repo.id, mrThreadKey);
+      await ctx.stateStore.upsertThread({
+        id: existingMrThread?.id ?? newId("thr"),
+        repoId: repo.id,
+        threadKey: mrThreadKey,
+        subscribedTicketId: currentTicket.id,
+        metadata: {
+          ...(existingMrThread?.metadata ?? {}),
+          source: "gitlab_mr",
+          prNumber: currentTicket.prNumber,
+          branchName: currentTicket.branchName,
+        },
+        createdAt: existingMrThread?.createdAt ?? prTs,
         updatedAt: prTs,
       });
     }
@@ -210,6 +229,9 @@ export async function intakeRequirementOp(
       effortOverride: input.effortOverride,
       maxCostUsdPerSubtask: input.maxBudgetUsd,
       subtasks: plan.epicPlan.subtasks,
+      attachments: input.attachments,
+      resolvedLinks: input.resolvedLinks,
+      mentionedPaths: input.mentionedPaths,
     });
     return { route: "epic_dag", plan, epic, subtasks };
   }
@@ -223,7 +245,11 @@ export async function intakeRequirementOp(
     template: resolvedTemplate,
     tddMode: input.tddMode ?? single.tddMode,
     deliveryGatePolicy: input.deliveryGatePolicy,
-    allowedPaths: single.allowedPaths,
+    allowedPaths: mergeAllowedPathsWithMentions(
+      single.allowedPaths,
+      input.mentionedPaths,
+      input.requirement,
+    ),
     acceptanceCriteria: single.acceptanceCriteria,
     preferredEngine: input.preferredEngine,
     preferredModelId: input.preferredModelId,
@@ -232,6 +258,9 @@ export async function intakeRequirementOp(
     maxCostUsd:
       input.maxBudgetUsd ??
       estimateAdaptiveTicketBudgetUsd(single.allowedPaths, resolvedTemplate),
+    attachments: input.attachments,
+    resolvedLinks: input.resolvedLinks,
+    mentionedPaths: input.mentionedPaths,
     ...(single.refactorGuard ? { refactorGuard: single.refactorGuard } : {}),
   });
   return { route: "single_ticket", plan, ticket };
@@ -357,6 +386,9 @@ export async function steerTicketOp(
       instruction,
       preferredEngine: input.preferredEngine,
       preferredModelId: input.preferredModelId,
+      attachments: input.attachments,
+      resolvedLinks: input.resolvedLinks,
+      mentionedPaths: input.mentionedPaths,
     });
     activeCtrl.abort("live_steer");
     const activeRun = ctx.activeTicketRuns.get(ticketId);
@@ -375,8 +407,17 @@ export async function steerTicketOp(
     steerModel.enginePref && steerModel.enginePref !== "auto"
       ? steerModel.enginePref
       : existing.activeEngine;
+  const nextMandate = {
+    ...existing.mandate,
+    allowedPaths: mergeAllowedPathsWithMentions(
+      existing.mandate.allowedPaths,
+      input.mentionedPaths,
+      instruction,
+    ),
+  };
   const updated: Ticket = {
     ...existing,
+    mandate: nextMandate,
     status: existing.status === "waiting_deps" ? "waiting_deps" : "queued",
     pauseBeforeRun: false,
     errorMessage: undefined,
@@ -384,18 +425,26 @@ export async function steerTicketOp(
     preferredEngine: steerModel.enginePref ?? existing.preferredEngine,
     ...(steerModel.modelFields ?? {}),
     activeEngine: overrideEngine,
-    inlineMemory: {
-      ...existing.inlineMemory,
-      threadUpdates: [
-        ...existing.inlineMemory.threadUpdates,
-        {
-          triggerId: newId("str"),
-          message: `[Live Steer]: ${instruction}`,
-          createdAt: ts,
-        },
-      ],
-      activeHint: `[LIVE STEER]: ${instruction}`,
-    },
+    inlineMemory: mergeInlineRichContext(
+      {
+        ...existing.inlineMemory,
+        threadUpdates: [
+          ...existing.inlineMemory.threadUpdates,
+          {
+            triggerId: newId("str"),
+            message: `[Live Steer]: ${instruction}`,
+            createdAt: ts,
+          },
+        ],
+        activeHint: `[LIVE STEER]: ${instruction}`,
+      },
+      {
+        attachments: input.attachments,
+        resolvedLinks: input.resolvedLinks,
+        mentionedPaths: input.mentionedPaths,
+        textForMentions: instruction,
+      },
+    ),
     updatedAt: ts,
   };
   await ctx.stateStore.saveTicket(updated);

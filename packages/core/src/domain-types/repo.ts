@@ -34,6 +34,13 @@ export interface RepoContractFile {
   conventions?: string;
   playbook?: SharedPlaybookRuleSpec[];
   blueprints?: TaskBlueprint[];
+  /** v1.9.0 per-repo model role overrides ('inherit' / undefined falls back to global setup). */
+  controlModelId?: string;
+  implementModelId?: string;
+  reviewModelId?: string;
+  /** v1.9.0 compliance allowlist: when enforceModelAllowlist is true, ONLY these profile IDs may run on this repo. */
+  enforceModelAllowlist?: boolean;
+  allowedModelIds?: string[];
 }
 
 export interface TaskBlueprint {
@@ -72,9 +79,14 @@ export interface RepoConfig {
   blueprints?: TaskBlueprint[];
   preferredImplementEngine: EnginePreference;
   preferredReviewEngine: WorkerEngineId;
-  /** v1.8.1: ModelProfile id or auto. */
+  /** v1.9.0: Per-repo control model override ('heuristic' | ModelProfile id; undefined inherits global). */
+  controlModelId?: string;
+  /** v1.8.1+: ModelProfile id or 'auto' (undefined inherits global). */
   implementModelId?: string;
   reviewModelId?: string;
+  /** v1.9.0: Strict compliance lock — when true, triage/implement/review/vision/fallback cannot leave allowedModelIds. */
+  enforceModelAllowlist?: boolean;
+  allowedModelIds?: string[];
   fallbackEngines?: WorkerEngineId[];
   autoCleanupWorktree?: boolean;
   verificationCommands?: string[];

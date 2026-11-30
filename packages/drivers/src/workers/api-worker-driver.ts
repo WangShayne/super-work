@@ -7,7 +7,8 @@ import type {
   WorkerStreamEvent,
   WorkerTurnInput,
 } from "@super-work/core";
-import { nowIso } from "@super-work/core";
+import { isVisionCapableProfile, nowIso } from "@super-work/core";
+import { loadInlineImagesFromPaths } from "../llm/vision-digest.ts";
 import {
   API_WORKER_MAX_ITERATIONS,
   type ApiToolContext,
@@ -51,6 +52,15 @@ function systemPromptFor(input: WorkerTurnInput): string {
   if (input.stage === "plan") return `${base} This is a read-only planning stage: do not modify files; output the full plan as text.`;
   if (input.stage === "review") return `${base} This is a read-only review stage: inspect the diff and report findings and a verdict as text.`;
   return base;
+}
+
+function isLocalConfigUrl(baseUrl: string): boolean {
+  try {
+    const h = new URL(baseUrl).hostname.toLowerCase();
+    return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]";
+  } catch {
+    return false;
+  }
 }
 
 /** Merges the saved profile with per-turn overrides carried on WorkerTurnInput. */
@@ -101,7 +111,29 @@ export class ApiWorkerDriver implements WorkerDriver {
       forbiddenPaths: input.mandate.forbiddenPaths,
       signal,
     };
-    const session = createProtocolSession(cfg, systemPromptFor(input), input.prompt, tools);
+    const supportsVision = isVisionCapableProfile({
+      kind: "api",
+      apiProtocol:
+        cfg.preset === "anthropic"
+          ? "anthropic"
+          : cfg.preset === "deepseek"
+            ? "deepseek"
+            : isLocalConfigUrl(cfg.baseUrl)
+              ? "ollama"
+              : "openai",
+      model: cfg.model,
+    });
+    const inlineImages =
+      supportsVision && input.imagePaths?.length
+        ? await loadInlineImagesFromPaths(input.imagePaths, 4)
+        : undefined;
+    const session = createProtocolSession(
+      cfg,
+      systemPromptFor(input),
+      input.prompt,
+      tools,
+      inlineImages,
+    );
     const maxCost = input.mandate.maxCostUsd;
     let costUsd = 0;
     let inputTokens = 0;

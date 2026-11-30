@@ -4,6 +4,7 @@ import { api } from "../../api.ts";
 import { formatLlmProviderDisplay, useI18n } from "../../i18n.tsx";
 import type { PublicModelProfile, PublicSetupStatus, RepoConfig, WorkerEngineId } from "../../types.ts";
 import { activeRolesOfProfile, isAutoCandidate, type RoleBindings } from "../../utils/modelAdvisor.ts";
+import { ModelLeaderboardPanel } from "./ModelLeaderboardPanel.tsx";
 import { ModelProfileCard, type CardTestState } from "./ModelProfileCard.tsx";
 import { ModelProfileForm } from "./ModelProfileForm.tsx";
 import { ModelRoleBoard } from "./ModelRoleBoard.tsx";
@@ -112,10 +113,15 @@ export function ModelRegistryStudio({ setupStatus, repo, onPatchRepo, onSetupSav
     }
   };
 
-  // ---- Role bindings (dangling ids fall back to heuristic / auto) ----
+  // ---- Global role bindings (repo-specific overrides live in RepoModelPolicyCard) ----
   const known = new Set(profiles.map((p) => p.id));
   const roleValue = (role: Role): string => {
-    const raw = role === "controlModelId" ? cfg.controlModelId : role === "implementModelId" ? (repo?.implementModelId ?? cfg.implementModelId) : (repo?.reviewModelId ?? cfg.reviewModelId);
+    const raw =
+      role === "controlModelId"
+        ? cfg.controlModelId
+        : role === "implementModelId"
+          ? cfg.implementModelId
+          : cfg.reviewModelId;
     const special = role === "controlModelId" ? "heuristic" : "auto";
     return raw && (raw === special || known.has(raw)) ? raw : special;
   };
@@ -125,7 +131,7 @@ export function ModelRegistryStudio({ setupStatus, repo, onPatchRepo, onSetupSav
     reviewModelId: roleValue("reviewModelId"),
   };
 
-  /** Persist one or several roles with a single configureSetup (+ one repo patch) so recipes never race. */
+  /** Persist global role bindings cleanly without overwriting per-repo custom overrides. */
   const applyRoles = (patch: Partial<RoleBindings>) =>
     guard(
       setBusy,
@@ -140,15 +146,8 @@ export function ModelRegistryStudio({ setupStatus, repo, onPatchRepo, onSetupSav
         const revEngine = engineOf(patch.reviewModelId);
         if (implEngine) payload.preferredImplementEngine = implEngine;
         if (revEngine) payload.preferredReviewEngine = revEngine;
-        const touchesWorkers = patch.implementModelId !== undefined || patch.reviewModelId !== undefined;
-        await apply({ ...payload, ...(repo || !touchesWorkers ? {} : { syncRepos: true }) });
-        if (repo && onPatchRepo && touchesWorkers) {
-          const repoPatch: RepoPatch = {
-            ...(patch.implementModelId !== undefined ? { implementModelId: patch.implementModelId, preferredImplementEngine: implEngine ?? "auto" } : {}),
-            ...(patch.reviewModelId !== undefined ? { reviewModelId: patch.reviewModelId, ...(revEngine ? { preferredReviewEngine: revEngine } : {}) } : {}),
-          };
-          await onPatchRepo(repo.id, repoPatch);
-        }
+        // Keep syncRepos: false from `apply` so global role edits never clobber per-repo overrides in RepoModelPolicyCard
+        await apply(payload);
       },
       true,
     );
@@ -198,6 +197,9 @@ export function ModelRegistryStudio({ setupStatus, repo, onPatchRepo, onSetupSav
     <div className="space-y-4 text-xs">
       {/* Section ① — Role-first board: roles, recipes, advisor */}
       <ModelRoleBoard profiles={profiles} bindings={bindings} busy={busy} msg={msg} onApplyRoles={(p) => void applyRoles(p)} />
+
+      {/* Section ①.5 — Empirical Engine Leaderboard */}
+      <ModelLeaderboardPanel repo={repo} />
 
       {/* Section ② — Model Pool (dual-track peer harnesses) */}
       <section className="space-y-3 pt-4 border-t border-zinc-800/80" aria-labelledby="model-pool-title">

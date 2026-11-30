@@ -1,7 +1,12 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { ChevronDown, Clock, Compass, Database, FileDiff, History, Send, Terminal } from "lucide-react";
 import { useI18n } from "../../i18n.tsx";
-import type { PublicModelProfile } from "../../types.ts";
+import type {
+  ContextImageAttachment,
+  PublicModelProfile,
+  ResolvedExternalLink,
+} from "../../types.ts";
+import { RichContextStrip, useRichContextController } from "../context/RichContextStrip.tsx";
 
 export type DrawerTab = "overview" | "changes" | "recall" | "outbox" | "checkpoints";
 
@@ -104,9 +109,16 @@ export function DrawerTabBar({
   );
 }
 
+export interface SteerRichPayload {
+  attachments?: ContextImageAttachment[];
+  resolvedLinks?: ResolvedExternalLink[];
+  mentionedPaths?: string[];
+}
+
 interface SteerBarProps {
   /** true → live steer of the running worker; false → thread follow-up message. */
   steerable: boolean;
+  repoId?: string;
   value: string;
   onChange: (value: string) => void;
   busy: boolean;
@@ -114,49 +126,96 @@ interface SteerBarProps {
   model: string;
   onModelChange: (model: string) => void;
   modelProfiles: PublicModelProfile[];
-  onSubmit: (e: React.FormEvent) => void;
+  onSubmit: (e: React.FormEvent, rich?: SteerRichPayload) => Promise<void> | void;
 }
 
-/** Permanent footer input of the DeepDive drawer. */
-export function SteerBar({ steerable, value, onChange, busy, model, onModelChange, modelProfiles, onSubmit }: SteerBarProps) {
+/** Permanent footer input of the DeepDive drawer (supports screenshots, @file mentions & external links). */
+export function SteerBar({
+  steerable,
+  repoId,
+  value,
+  onChange,
+  busy,
+  model,
+  onModelChange,
+  modelProfiles,
+  onSubmit,
+}: SteerBarProps) {
   const { t } = useI18n();
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const richCtx = useRichContextController({
+    repoId,
+    value,
+    onChange,
+    inputRef,
+  });
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!value.trim() && richCtx.attachments.length === 0) return;
+    await onSubmit(e, {
+      attachments: richCtx.attachments.length > 0 ? richCtx.attachments : undefined,
+      resolvedLinks: richCtx.resolvedLinks.length > 0 ? richCtx.resolvedLinks : undefined,
+      mentionedPaths: richCtx.mentionedPaths.length > 0 ? richCtx.mentionedPaths : undefined,
+    });
+    richCtx.clearRichContext();
+  };
+
   return (
-    <form onSubmit={onSubmit} className="px-5 py-3 border-t border-zinc-800 bg-zinc-900/60 flex items-center gap-2">
-      {steerable && <Compass className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden />}
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={steerable ? t("drawer.liveSteerPlaceholder") : t("drawer.threadPlaceholder")}
-        aria-label={t("drawer.steerBarLabel")}
-        className="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
-      />
-      {steerable && (
-        <select
-          value={model}
-          onChange={(e) => onModelChange(e.target.value)}
-          aria-label={t("composer.engine")}
-          className="bg-zinc-950 border border-zinc-800 rounded-md px-2 py-2 text-[11px] text-zinc-300 max-w-[9rem] sm:max-w-[14rem] truncate"
+    <form
+      onSubmit={(e) => void handleSubmit(e)}
+      onDragOver={richCtx.onDragOver}
+      onDragLeave={richCtx.onDragLeave}
+      onDrop={richCtx.onDrop}
+      className="px-5 py-3 border-t border-zinc-800 bg-zinc-900/60 space-y-2"
+    >
+      <RichContextStrip {...richCtx.stripProps} compact />
+      <div className="flex items-center gap-2">
+        {steerable && <Compass className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden />}
+        <input
+          ref={inputRef}
+          type="text"
+          value={value}
+          onPaste={richCtx.onPaste}
+          onChange={(e) => {
+            onChange(e.target.value);
+            richCtx.syncCursorMention(e.target.value, e.target.selectionStart);
+          }}
+          onClick={(e) => richCtx.syncCursorMention(value, e.currentTarget.selectionStart)}
+          onKeyDown={(e) => {
+            richCtx.onKeyDownIntercept(e);
+          }}
+          placeholder={steerable ? t("drawer.liveSteerPlaceholder") : t("drawer.threadPlaceholder")}
+          aria-label={t("drawer.steerBarLabel")}
+          className="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
+        />
+        {steerable && (
+          <select
+            value={model}
+            onChange={(e) => onModelChange(e.target.value)}
+            aria-label={t("composer.engine")}
+            className="bg-zinc-950 border border-zinc-800 rounded-md px-2 py-2 text-[11px] text-zinc-300 max-w-[9rem] sm:max-w-[14rem] truncate"
+          >
+            <option value="">{t("models.picker.keep")}</option>
+            <option value="auto">{t("models.picker.autoPick")}</option>
+            {modelProfiles
+              .filter((p) => p.ready)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+          </select>
+        )}
+        <button
+          type="submit"
+          disabled={busy || (!value.trim() && richCtx.attachments.length === 0)}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium disabled:opacity-40 transition"
         >
-          <option value="">{t("models.picker.keep")}</option>
-          <option value="auto">{t("models.picker.autoPick")}</option>
-          {modelProfiles
-            .filter((p) => p.ready)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-        </select>
-      )}
-      <button
-        type="submit"
-        disabled={busy || !value.trim()}
-        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium disabled:opacity-40 transition"
-      >
-        <Send className="w-3.5 h-3.5" />
-        {steerable ? t("drawer.liveSteerBtn") : t("drawer.injectButton")}
-      </button>
+          <Send className="w-3.5 h-3.5" />
+          {steerable ? t("drawer.liveSteerBtn") : t("drawer.injectButton")}
+        </button>
+      </div>
     </form>
   );
 }

@@ -2,14 +2,17 @@ import { existsSync } from "node:fs";
 import { getFirstStage, getNextStage, selectEngineForStage } from "../pipeline.ts";
 import { distillHumanNoteToRule } from "../playbook.ts";
 import { evaluatePlaybookRuleHygiene } from "../playbook-hygiene.ts";
+import { mergeAllowedPathsWithMentions, mergeInlineRichContext } from "../rich-context.ts";
 import type {
   BatchResolveInboxInput,
   BatchResolveInboxResult,
+  ContextImageAttachment,
   EpicReplanProposal,
   InboxItem,
   InboxItemStatus,
   OutboxEntry,
   RepoConfig,
+  ResolvedExternalLink,
   SpillArtifact,
   StageKind,
   StageRun,
@@ -41,6 +44,9 @@ export async function resolveInboxItemOp(
     arenaWinnerId?: string;
     selectedOption?: string;
     milestoneRelease?: ReleaseMilestoneOptions;
+    attachments?: ContextImageAttachment[];
+    resolvedLinks?: ResolvedExternalLink[];
+    mentionedPaths?: string[];
   },
 ): Promise<{ item: InboxItem; ticket: Ticket }> {
   const item = await ctx.stateStore.getInboxItem(inboxId);
@@ -634,6 +640,26 @@ export async function resolveInboxItemOp(
         errorMessage: note ?? "Escalation rejected",
       };
     }
+  }
+
+  if (options?.attachments?.length || options?.resolvedLinks?.length || options?.mentionedPaths?.length || note) {
+    nextTicket = {
+      ...nextTicket,
+      mandate: {
+        ...nextTicket.mandate,
+        allowedPaths: mergeAllowedPathsWithMentions(
+          nextTicket.mandate.allowedPaths,
+          options?.mentionedPaths,
+          note,
+        ),
+      },
+      inlineMemory: mergeInlineRichContext(nextTicket.inlineMemory, {
+        attachments: options?.attachments,
+        resolvedLinks: options?.resolvedLinks,
+        mentionedPaths: options?.mentionedPaths,
+        textForMentions: note,
+      }),
+    };
   }
 
   await ctx.stateStore.saveTicket(nextTicket);

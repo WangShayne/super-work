@@ -160,7 +160,7 @@ export class GhCliPollingSource {
       }
     }
 
-    // 2. Poll open PRs for review feedback / failing CI checks
+    // 2. Poll open PRs for review feedback / inline diff comments / failing CI checks
     const prsRes = await runGh(
       [
         "pr",
@@ -172,7 +172,7 @@ export class GhCliPollingSource {
         "--limit",
         "20",
         "--json",
-        "number,title,headRefName,reviewDecision,statusCheckRollup,comments,reviews",
+        "number,title,url,headRefName,reviewDecision,statusCheckRollup,comments,reviews",
       ],
       undefined,
       this.ghBin,
@@ -182,6 +182,7 @@ export class GhCliPollingSource {
       const prs = JSON.parse(prsRes.stdout) as Array<{
         number: number;
         title: string;
+        url?: string;
         headRefName: string;
         reviewDecision?: string;
         statusCheckRollup?: Array<{ name?: string; conclusion?: string; state?: string }>;
@@ -277,7 +278,7 @@ export class GhCliPollingSource {
             threadKey: `gh:${ghRepo}:pr:${pr.number}`,
             title: `PR #${pr.number} comment`,
             rawText: comment.body,
-            payload: { prNumber: pr.number, branch: pr.headRefName },
+            payload: { prNumber: pr.number, branch: pr.headRefName, prUrl: pr.url },
           });
           if (pRes.action !== "duplicate") count += 1;
         }
@@ -295,9 +296,59 @@ export class GhCliPollingSource {
             threadKey: `gh:${ghRepo}:pr:${pr.number}`,
             title: `PR #${pr.number} review (${state || "comment"})`,
             rawText: body || `Review requested changes on PR #${pr.number}`,
-            payload: { prNumber: pr.number, branch: pr.headRefName, state },
+            payload: { prNumber: pr.number, branch: pr.headRefName, prUrl: pr.url, state },
           });
           if (rRes.action !== "duplicate") count += 1;
+        }
+
+        // Poll line-level inline diff review comments (`pulls/:number/comments`)
+        const inlineRes = await runGh(
+          ["api", `repos/${ghRepo}/pulls/${pr.number}/comments?per_page=30`],
+          undefined,
+          this.ghBin,
+        );
+        if (inlineRes.exitCode === 0 && inlineRes.stdout.trim()) {
+          try {
+            const inlineComments = JSON.parse(inlineRes.stdout) as Array<{
+              id?: number | string;
+              body?: string;
+              path?: string;
+              line?: number | null;
+              original_line?: number | null;
+              diff_hunk?: string;
+              user?: { login?: string };
+              created_at?: string;
+            }>;
+            for (const ic of Array.isArray(inlineComments) ? inlineComments : []) {
+              const body = (ic.body ?? "").trim();
+              if (!body || body.includes("[super-work]")) continue;
+              const cid = ic.id ?? ic.created_at;
+              if (!cid) continue;
+              const lineNo = ic.line ?? ic.original_line ?? undefined;
+              const loc = ic.path ? `${ic.path}${lineNo ? `:${lineNo}` : ""}` : "diff";
+              const hunkTail = ic.diff_hunk ? `\nDiff hunk:\n${ic.diff_hunk.slice(-600)}` : "";
+              const formatted = `[Inline Review on ${loc}]${ic.user?.login ? ` (@${ic.user.login})` : ""}:\n${body}${hunkTail}`;
+              const iRes = await this.kernel.ingestTrigger({
+                repoId: repo.id,
+                source: "github_pr",
+                externalRef: `gh:${ghRepo}:pr:${pr.number}:inline:${cid}`,
+                threadKey: `gh:${ghRepo}:pr:${pr.number}`,
+                title: `PR #${pr.number} inline review (${loc})`,
+                rawText: formatted,
+                payload: {
+                  prNumber: pr.number,
+                  branch: pr.headRefName,
+                  prUrl: pr.url,
+                  filePath: ic.path,
+                  line: lineNo,
+                  author: ic.user?.login,
+                },
+              });
+              if (iRes.action !== "duplicate") count += 1;
+            }
+          } catch {
+            // Ignore malformed inline review JSON
+          }
         }
       }
     }

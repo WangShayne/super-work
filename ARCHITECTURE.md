@@ -4,7 +4,7 @@
 
 # `super-work` Architecture & Core Contracts
 
-Grounded in the DeepSeek Harness team's essay *"Exploring Super-agent Design: Towards a More Autonomous Agent System"*, this document specifies the Dual-Harness architecture, ticket state machine, core invariants, and release evolution of `super-work` (`v1.8.5`).
+Grounded in the DeepSeek Harness team's essay *"Exploring Super-agent Design: Towards a More Autonomous Agent System"*, this document specifies the Dual-Harness architecture, ticket state machine, core invariants, and release evolution of `super-work` (`v1.9.0`).
 
 > **Design Axiom**: The primary bottleneck in AI-assisted engineering is **human attention bandwidth**, not single-turn LLM intelligence. `super-work` decouples persistent lightweight governance/triage from sandboxed coding execution, gating every external side effect through deterministic verification and an idempotent `Transactional Outbox`.
 
@@ -15,7 +15,7 @@ Grounded in the DeepSeek Harness team's essay *"Exploring Super-agent Design: To
 1. [System Topology — Dual-Harness Architecture](#1-system-topology--dual-harness-architecture)
 2. [Ticket Stage Pipeline State Machine](#2-ticket-stage-pipeline-state-machine)
 3. [Core Architectural Contracts](#3-core-architectural-contracts)
-4. [Release Evolution Log (`v0.4` → `v1.8.5`)](#4-release-evolution-log-v04--v185)
+4. [Release Evolution Log (`v0.4` → `v1.9.0`)](#4-release-evolution-log-v04--v190)
 
 ---
 
@@ -129,22 +129,22 @@ stateDiagram-v2
 
 ## 3. Core Architectural Contracts
 
-### 3.1 Dual-Harness Execution & Peer `ModelProfile` Registry
-Defined in [model-registry.ts](./packages/core/src/model-registry.ts), [control-plane-symmetric.ts](./packages/drivers/src/llm/control-plane-symmetric.ts), [api-worker-driver.ts](./packages/drivers/src/workers/api-worker-driver.ts), and [model-discovery.ts](./packages/drivers/src/llm/model-discovery.ts):
-- Every CLI engine (`kind: "cli"`, `cliEngine: "claude" | "codex" | "opencode" | "gemini"`) and HTTP model (`kind: "api"`, `apiProtocol: "deepseek" | "openai" | "anthropic" | "ollama"`) is a peer **`ModelProfile`** in `SystemSetupConfig.modelProfiles`.
-- Any ready `ModelProfile` can serve **Control** (`controlModelId`, or `"heuristic"`), **Implement** (`implementModelId`, or `"auto"`), or **Cross-Review** (`reviewModelId`, or `"auto"` heterogeneous selection).
-- API keys are persisted only in local SQLite (`PublicModelProfile` masks keys and never echoes raw secrets); `POST /api/setup/models` (alias `/api/setup/model`) probes `/models`, `/v1/models`, `/model`, `/v1/model` (+ Ollama `/api/tags`) with key redaction.
-- Router prompts ([worker-mandate-rule.ts](./packages/drivers/src/llm/worker-mandate-rule.ts)) and Worker prompts ([memory.ts](./packages/core/src/memory.ts)) enforce a strict **Mandate Side-Effect Rule**: Workers never receive or execute `git push`, `gh pr create`, or release `git tag` instructions.
+### 3.1 Dual-Harness Execution, Per-Repo Compliance Lock & Empirical Leaderboard
+Defined in [model-registry.ts](./packages/core/src/model-registry.ts), [model-leaderboard.ts](./packages/core/src/model-leaderboard.ts), [control-plane-symmetric.ts](./packages/drivers/src/llm/control-plane-symmetric.ts), [api-worker-driver.ts](./packages/drivers/src/workers/api-worker-driver.ts), and [model-discovery.ts](./packages/drivers/src/llm/model-discovery.ts):
+- 12 built-in coding CLIs (`claude`, `codex`, `opencode`, `gemini`, `dsh`, `grok`, `pi`, `qwen`, `aider`, `goose`, `kimi`, `cursor` + `custom`) and HTTP models (`deepseek`, `openai`, `anthropic`, `ollama`) are equal peer **`ModelProfile`** entries in `SystemSetupConfig.modelProfiles`.
+- Any ready `ModelProfile` can serve global or per-repo overrides (`RepoConfig.controlModelId` / `implementModelId` / `reviewModelId`); enabling `enforceModelAllowlist: true` hard-fences triage, coding, review, vision digest, and fallback strictly to `allowedModelIds` (escalating safely to `needs_human` if none are ready).
+- SQLite-backed `ModelEmpiricalStats` (`GET /api/system/leaderboard`) protects `< 3` runs with a neutral cold-start score (`72`) and weights `auto` pool selection by first-pass gate rate, speed, cost, and breaker penalties once `>= 3` runs accumulate.
+- Raw API keys and GitLab tokens live only in server SQLite (`PublicModelProfile` masks secrets); Workers never receive or execute `git push`, `gh pr create`, or release `git tag` instructions.
 
-### 3.2 Immutable `Mandate`, Worktree Isolation & OS Sandboxes
-Defined in [mandate.ts](./packages/core/src/mandate.ts) and [os-sandbox.ts](./packages/drivers/src/sandbox/os-sandbox.ts):
-- **Pre-dispatch Scope Serialization**: `mandateScopesOverlap(a, b)` serializes overlapping tickets via `dependsOn` (`waiting_deps`) while running disjoint scopes in parallel `git worktree` directories (mirroring monorepo `packages/*` symlinks and running `setupCommands`).
+### 3.2 Immutable `Mandate`, Warm Worktree Pool & OS Sandboxes
+Defined in [mandate.ts](./packages/core/src/mandate.ts), [git-warm-pool.ts](./packages/drivers/src/workspace/git-warm-pool.ts), and [os-sandbox.ts](./packages/drivers/src/sandbox/os-sandbox.ts):
+- **Pre-dispatch Scope Serialization & Warm Pool**: `mandateScopesOverlap(a, b)` serializes overlapping tickets via `dependsOn` (`waiting_deps`); `GitWarmWorktreePool` lazily maintains 1 symlinked & `setupCommands`-bootstrapped worktree per active repo under `<dataDir>/warm-worktrees/<repoId>`, claiming it in `< 100 ms` via `git worktree move` and replenishing asynchronously (purged cleanly on `DELETE /api/repos/:id`).
 - **OS-Level & Post-Turn Guardrails**: macOS `sandbox-exec` (Seatbelt) and Linux `bwrap` confine writes to the active worktree, lock `IMMUTABLE_REPO_PATHS` (`super-work.json`) and TDD `lockedTestPaths` read-only, scrub secret env vars, and preserve `localhost:*` loopback in `balanced` mode (`strict` disables network during gates). Post-turn `validateChangedFilesAgainstMandate` immediately reverts `forbiddenViolations` while quarantining ordinary `scopeViolations` in-place for zero-reburn `expandMandate` approval.
 
-### 3.3 Smart Intake, Read-Only Repo Probes & Multi-Scale Orchestration
-Defined in [intake.ts](./packages/core/src/intake.ts), [readonly-repo-prober.ts](./packages/drivers/src/workspace/readonly-repo-prober.ts), [milestone-coordinator.ts](./packages/core/src/kernel/milestone-coordinator.ts), and [campaign-coordinator.ts](./packages/core/src/kernel/campaign-coordinator.ts):
-- **Two-Layer Probing**: `< 50 ms` deterministic symbol/slice/git pre-probes plus a bounded 2-round read-only tool loop jailed to `repo.rootPath` (blocking `.env*`, `*.pem`, `*.key`, and `forbiddenPaths`).
-- **Unified Routing**: `POST /api/intake` routes natural-language requests (with explicit `scope:<glob>` extraction) into `single_ticket`, topological `epic_dag` (unified staging branch `super-work/epic/<id>` or cross-repo `HandoverDigest` barrier), or quantitative `goal_campaign` (monotonic regression rollback + plateau fuse).
+### 3.3 Rich-Context Smart Intake, Read-Only Probes & Full-Duplex PR/MR Follow-Up
+Defined in [intake.ts](./packages/core/src/intake.ts), [rich-context.ts](./packages/core/src/rich-context.ts), [repo-context-resolver.ts](./packages/drivers/src/workspace/repo-context-resolver.ts), [gh-cli-source.ts](./packages/drivers/src/sources/gh-cli-source.ts), and [gitlab-source.ts](./packages/drivers/src/sources/gitlab-source.ts):
+- **Multimodal & `@file` Context**: Supports screenshot uploads (`<dataDir>/artifacts/context-uploads/`; `auto` prioritizes vision-capable profiles while pinned text-only profiles invoke an allowlist-compliant `VisionDigest` fallback), `@file/dir` fuzzy search merged into `Mandate.allowedPaths`, and automatic GitHub / self-hosted GitLab Issue·PR·MR URL resolution (`POST /api/context/resolve-link`).
+- **Unified Routing & PR/MR Full-Duplex**: Two-layer read-only probes + `POST /api/intake` route requests into `lean`/`standard` `single_ticket`, `epic_dag`, or `goal_campaign`; GitHub and private GitLab triggers ingest top-level comments, inline diff review threads, and failed CI job trace tails — auto-reworking `super-work`-owned PRs/MRs (capped at 3 rounds) while taking over external human PRs/MRs (fetching remote branches on demand) **only** on explicit `@super-work` mention.
 
 ### 3.4 Normalized `WorkerDriver` Stream, Live SSE Replay & Mid-Turn Steer
 Defined in [ports.ts](./packages/core/src/ports.ts), [live-event-buffer.ts](./packages/server/src/live-event-buffer.ts), and [liveStream.ts](./packages/web/src/utils/liveStream.ts):
@@ -162,9 +162,9 @@ Defined in [watchdog.ts](./packages/core/src/watchdog.ts) and [engine-health.ts]
 - **Watchdog 2.0**: L1 zero-LLM probes monitor silence, repeated errors, diff oscillation, and budget burn (auto-extending timeouts when active progress is observed); L2 diagnosis triggers `CONTINUE`, `INJECT_HINT`, `SWITCH_ENGINE`, or `ESCALATE_HUMAN`.
 - **Tiered Circuit Breaker**: Classifies failures into `15 min` transient cooldowns vs `24 h` persistent trips (`quota_exhausted`, `auth_invalid`, `model_unsupported`, `tier_ineligible`), preventing repeated dispatch onto broken engines while at least one healthy real engine remains.
 
-### 3.7 Deterministic Gates, Risk Scoring, Merge Train & 3-Way Conflict Resolution
-Defined in [risk.ts](./packages/core/src/risk.ts), [merge-train.ts](./packages/core/src/merge-train.ts), and [conflict-resolver.ts](./packages/core/src/conflict-resolver.ts):
-- **Layered Verification**: Supports `impact_scoped` package/test narrowing on `implement` (with `gate_reused` fast-forward reuse on unchanged `rebase` trees), ephemeral `$PORT` runtime `smokeCheck`, and zero-dep CDP headless browser + PNG pixel diff gates.
+### 3.7 Concurrent Gate+Review, Risk Scoring, Merge Train & 3-Way Conflict Resolution
+Defined in [stage-concurrent-verify.ts](./packages/core/src/kernel/stage-concurrent-verify.ts), [risk.ts](./packages/core/src/risk.ts), [merge-train.ts](./packages/core/src/merge-train.ts), and [conflict-resolver.ts](./packages/core/src/conflict-resolver.ts):
+- **Concurrent Gate + Blind Review & Layered Checks**: When `implement` precedes `review`, `runImplementGateAndConcurrentReviewOp` runs deterministic verification gates **in parallel** (`Promise.all`) with read-only heterogeneous diff review — advancing straight to `rebase` when both pass, aborting in-flight review within a `350 ms` grace window on gate failure to save tokens, and merging findings into a single rework prompt; layered checks include `impact_scoped` narrowing (`gate_reused` on unchanged `rebase` trees), dynamic `$PORT` `smokeCheck`, and zero-dep CDP headless visual diff gates.
 - **Risk Gate & Merge Train**: `evaluateTicketRisk` (`0–100`) gates `Transactional Outbox` entries under `AutonomyPreset` (`guarded` / `smart` / `autonomous`). `MergeTrain` takes a zero-overhead `Smart-Bypass` for single clean merges or speculatively stacks up to 3 `--no-ff` branches in `train-worktrees/`, bisecting failures while preserving per-ticket `git revert -m 1` SHAs.
 
 ### 3.8 Milestone Waves, Direct Squash Release & Self-Hosting Boot Canary
@@ -175,7 +175,7 @@ Defined in [milestone.ts](./packages/core/src/milestone.ts), [milestone-coordina
 
 ---
 
-## 4. Release Evolution Log (`v0.4` → `v1.8.5`)
+## 4. Release Evolution Log (`v0.4` → `v1.9.0`)
 
 - **`v0.4.0 – v0.9.0` (Foundational Kernel & Ecosystem)**: Dual-channel `Transactional Outbox` (`--no-ff` `local_merge` + `git revert -m 1` & GitHub PR follow-up loops), `super-work.json` repo contracts, self-evolving Playbook & FTS5 Casebook, Routines, Arena Duel, Adaptive Epic Re-plan, OS Seatbelt/`bwrap` sandboxes, CDP visual gates, Stage Checkpoints, Interactive DAG Studio, HMAC Webhooks, and zero-SDK Native MCP Server.
 - **`v1.0.0` (GA Modularization & Review Studio)**: Decomposed kernel subdomains into `packages/core/src/kernel/*` coordinators; shipped `0–100` `evaluateTicketRisk` gate, Line-Anchored Review Studio (`ticket_review_comments`), 3-Way Semantic Conflict Resolver, `StageSpan` waterfalls, `SystemDoctor`, `VACUUM INTO` backups, and Task Blueprints.
@@ -192,3 +192,4 @@ Defined in [milestone.ts](./packages/core/src/milestone.ts), [milestone-coordina
 - **`v1.8.3` (Toggleable Starters, Live Execution Feed & Direct Self-Hosted Release)**: Pure `starterComposer` toggle/cancel/switch state machine, server `LiveEventBuffer` SSE replay on connect, structured `liveStream` parser + inline `MissionRow` & `StreamTab` `LiveExecutionFeed` (phase-aware status badge + inline top-of-drawer `NeedsYouCard`), Router/Worker `git push` Mandate guardrails, 0-item / pure-housekeeping **Direct Release Milestones**, `POST /api/milestones/:id/cancel`, Home `NeedsYouCard` release controls, and `direct_main` `origin/<base>` lossless Squash.
 - **`v1.8.4` (Autonomous Release, Remote Verify/Clone & Post-Push Issue Close)**: Folder browser (`PathPickerField`) + authenticated remote verify/clone/pull (`RemoteRepoPanel`), autonomous patch release coordinator, and automatic Issue closing strictly gated on confirmed remote `git push`.
 - **`v1.8.5` (Multi-Project Command Center, 12 Mainstream CLIs, Private GitLab & Lean Fast-Track)**: Multi-project `ProjectCapsuleBar` (`All Projects` overview + auto lockfile `node_modules` bootstrap), project-derived starter example pills (`GET /api/repos/:id/starter-context`), 12 built-in coding CLIs (`claude`, `codex`, `opencode`, `gemini`, `dsh`, `grok`, `pi`, `qwen`, `aider`, `goose`, `kimi`, `cursor`) + `custom` CLI template, shared self-hosted GitLab connections (subgroup clone/pull, Issue polling, `POST /api/webhooks/gitlab`, MR & post-push Issue close), `lean` fast-track pipeline (`implement -> review -> rebase`), SSE reconnect/monotonic `eventRevision` sync fixes, and safe `DELETE /api/repos/:id`.
+- **`v1.9.0` (Rich Context Intake, Concurrent Gate+Review & Warm Pool, Per-Repo Compliance Lock & Leaderboard, Full-Duplex PR/MR Follow-Up)**: Multimodal Rich Context across `HeroComposer`, `DeepDiveDrawer` `SteerBar`, and `NeedsYouCard` (screenshot paste/drop/upload with vision pass-through + allowlist-safe `VisionDigest` fallback, `@file/dir` fuzzy autocomplete merged into `Mandate.allowedPaths`, and GitHub/GitLab Issue·PR·MR URL resolution), Phase-2 Execution Speedup (concurrent `implement` deterministic gate + heterogeneous diff blind review with `350 ms` fast-fail abort and direct `rebase` promotion, plus 1 lazily pre-warmed `warm-worktrees/<repoId>` claimed in `< 100 ms`), Per-Repo Model Policy + Strict Model Allowlist Lock (`enforceModelAllowlist`) + SQLite Empirical Engine Leaderboard (`GET /api/system/leaderboard`, adaptive `auto` weighting after `>= 3` runs), and GitHub inline review + private GitLab MR/CI full-duplex follow-up (`@super-work` mention takeover for external PRs/MRs).

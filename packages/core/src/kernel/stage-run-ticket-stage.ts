@@ -46,6 +46,7 @@ import {
   utcTodayString,
 } from "./stage-engine-helpers.ts";
 import { handleImplementGateFailureOp } from "./stage-post-gate-helpers.ts";
+import { runImplementGateAndConcurrentReviewOp } from "./stage-concurrent-verify.ts";
 import {
   handleCancelledOrStoppedOp,
   handleFatalWorkerErrorOp,
@@ -201,14 +202,23 @@ export async function runTicketStageOp(
     }
   }
 
-  // v1.8.1: unified ModelProfile selection (explicit ids, workerAutoPool filtering, heterogeneous review).
+  // v1.8.1+v1.9.0: unified ModelProfile selection (allowlist hard fence, empirical ranking, vision boost, heterogeneous review).
   const modelSel = await selectStageProfile(ctx, {
     ticket, repo, stage, setupConfig, availableEngines, trippedEngines, legacyEngine: chosenEngine,
   });
+  if (modelSel.blockedByAllowlist) {
+    await ctx.escalateTicket(
+      ticket,
+      "watchdog_escalation",
+      `Blocked by repository model compliance allowlist: no permitted healthy model in [${(repo.allowedModelIds ?? []).join(", ") || "none"}] is available for stage '${stage}'.`,
+      { stage, allowedModelIds: repo.allowedModelIds ?? [], blockedByAllowlist: true },
+    );
+    return;
+  }
   chosenEngine = modelSel.engine;
 
   let driver = ctx.drivers.get(chosenEngine);
-  if (!driver) {
+  if (!driver && !repo.enforceModelAllowlist) {
     const chain = resolveFallbackChain({
       primaryEngine: chosenEngine,
       repo,
@@ -420,6 +430,9 @@ export async function runTicketStageOp(
   }
 
   const workerSpan = spans.start("worker_turn", `${driver.engine} ${stage}`);
+  const turnImagePaths = (ticket.inlineMemory.attachments ?? [])
+    .map((a) => a.storagePath)
+    .filter((p): p is string => Boolean(p));
   try {
     const stream = driver.runTurn(
       {
@@ -435,6 +448,7 @@ export async function runTicketStageOp(
         sandboxMode: repo.sandboxMode ?? "balanced",
         rootRepoPath: repo.rootPath,
         readOnlyPaths: stage === "implement" ? ticket.lockedTestPaths : undefined,
+        ...(turnImagePaths.length > 0 ? { imagePaths: turnImagePaths } : {}),
       },
       abortController.signal,
     );
@@ -930,23 +944,82 @@ export async function runTicketStageOp(
   let verificationArtifacts: SpillArtifact[] = [];
   let verificationPassed = completedEvent?.structuredOutput?.verificationPassed ?? true;
   let implementGate: Awaited<ReturnType<typeof runRepoVerificationGateOp>> | undefined;
+  let concurrentReviewSkippedStage = false;
+  let concurrentReviewRejectedFeedback: string | undefined;
+  let concurrentReviewNote: import("../types.ts").InlineStageNote | undefined;
   if (stage === "implement") {
-    const gate = await runRepoVerificationGateOp(ctx, ticket, repo, stageRun, ws.worktreePath, {
-      isFinalDeliveryGate: false,
-    });
-    implementGate = gate;
-    spans.addExisting(gate.spans);
-    verificationArtifacts = gate.artifacts;
-    verificationPassed = gate.passed;
-    if (!gate.passed) {
-      await handleImplementGateFailureOp(ctx, postTurn, {
-        gate,
+    // Resolve open review comments from PRIOR passes BEFORE concurrent review creates fresh AI findings
+    await autoResolveModifiedReviewComments(ctx, ticket.id, changedFiles);
+
+    const nextPlannedAfterImpl = ticket.prNumber
+      ? "rebase"
+      : getNextStage(ticket.template, "implement", ticket.tddMode);
+    if (nextPlannedAfterImpl === "review") {
+      const parallelRes = await runImplementGateAndConcurrentReviewOp(ctx, {
+        ticket,
+        repo,
+        implementStageRun: stageRun,
+        implementEngine: driver.engine,
+        implementProfile: selectedProfile,
         worktreePath: ws.worktreePath,
+        effectiveBaseBranch,
         changedFiles,
         diffText,
-        verificationArtifacts,
+        setupConfig,
+        availableEngines,
+        trippedEngines,
+        parentAbortSignal: abortController.signal,
       });
-      return;
+      implementGate = parallelRes.gate;
+      spans.addExisting(parallelRes.gate.spans);
+      verificationArtifacts = parallelRes.gate.artifacts;
+      verificationPassed = parallelRes.gate.passed;
+      stageCostUsd += parallelRes.reviewCostUsd;
+
+      if (!parallelRes.gate.passed) {
+        await handleImplementGateFailureOp(ctx, postTurn, {
+          gate: parallelRes.gate,
+          worktreePath: ws.worktreePath,
+          changedFiles,
+          diffText,
+          verificationArtifacts,
+          extraFeedback:
+            parallelRes.reviewRan && parallelRes.reviewApproved === false
+              ? parallelRes.reviewFeedback
+              : undefined,
+          extraCostUsd: parallelRes.reviewCostUsd,
+        });
+        return;
+      }
+
+      if (parallelRes.reviewRan) {
+        reviewReport = parallelRes.reviewReport;
+        reviewApproved = parallelRes.reviewApproved;
+        concurrentReviewNote = parallelRes.reviewNote;
+        if (parallelRes.skipSeparateReviewStage) {
+          concurrentReviewSkippedStage = true;
+        } else if (parallelRes.reviewApproved === false) {
+          concurrentReviewRejectedFeedback = parallelRes.reviewFeedback;
+        }
+      }
+    } else {
+      const gate = await runRepoVerificationGateOp(ctx, ticket, repo, stageRun, ws.worktreePath, {
+        isFinalDeliveryGate: false,
+      });
+      implementGate = gate;
+      spans.addExisting(gate.spans);
+      verificationArtifacts = gate.artifacts;
+      verificationPassed = gate.passed;
+      if (!gate.passed) {
+        await handleImplementGateFailureOp(ctx, postTurn, {
+          gate,
+          worktreePath: ws.worktreePath,
+          changedFiles,
+          diffText,
+          verificationArtifacts,
+        });
+        return;
+      }
     }
   }
 
@@ -1003,7 +1076,11 @@ export async function runTicketStageOp(
       stage === "plan"
         ? completedEvent?.structuredOutput?.planSummary || summary
         : ticket.inlineMemory.planSummary,
-    stageNotes: [...ticket.inlineMemory.stageNotes, note],
+    stageNotes: [
+      ...ticket.inlineMemory.stageNotes,
+      note,
+      ...(concurrentReviewNote ? [concurrentReviewNote] : []),
+    ],
     activeHint: undefined,
     // Any file-modifying stage other than implement (which re-captures below) invalidates the snapshot.
     lastFullVerification: stage === "implement" ? undefined : ticket.inlineMemory.lastFullVerification,
@@ -1043,7 +1120,6 @@ export async function runTicketStageOp(
   }
 
   if (stage === "implement") {
-    await autoResolveModifiedReviewComments(ctx, ticket.id, changedFiles);
     await ctx.workspace.commitAll(ws.worktreePath, `super-work(${ticket.id}): ${ticket.title}`);
     // Capture AFTER commit so treeSha == HEAD^{tree}; undefined (scoped/unavailable) clears any stale snapshot.
     updatedMemory.lastFullVerification = implementGate
@@ -1064,6 +1140,40 @@ export async function runTicketStageOp(
       changedFiles,
       verificationPassed: true,
     });
+
+    if (concurrentReviewRejectedFeedback !== undefined) {
+      if (ticket.stageRetries < ticket.mandate.maxStageRetries) {
+        const sentBack: Ticket = {
+          ...ticket,
+          status: "queued",
+          currentStage: "implement",
+          stageRetries: ticket.stageRetries + 1,
+          costUsd: ticket.costUsd + stageCostUsd,
+          nativeSessions: updatedSessions,
+          activeEngine: undefined,
+          inlineMemory: {
+            ...updatedMemory,
+            activeHint: `Review requested changes. Address blocking findings:\n${concurrentReviewRejectedFeedback}`,
+          },
+          updatedAt: nowIso(),
+        };
+        await ctx.stateStore.saveTicket(sentBack);
+        ctx.emitEvent({ type: "ticket_updated", ticket: sentBack, timestamp: sentBack.updatedAt });
+        return;
+      }
+      await ctx.escalateTicket(
+        {
+          ...ticket,
+          costUsd: ticket.costUsd + stageCostUsd,
+          nativeSessions: updatedSessions,
+          inlineMemory: updatedMemory,
+        },
+        "watchdog_escalation",
+        `Code review rejected after ${ticket.mandate.maxStageRetries} revisions:\n${concurrentReviewRejectedFeedback}`,
+        { stageRunId: finishedRun.id, findings: reviewReport?.findings ?? [] },
+      );
+      return;
+    }
   }
 
   if (stage === "review" && reviewApproved === false) {
@@ -1121,7 +1231,9 @@ export async function runTicketStageOp(
   const nextStage: StageKind | null =
     stage === "implement" && ticket.prNumber
       ? "rebase"
-      : getNextStage(ticket.template, stage, ticket.tddMode);
+      : stage === "implement" && concurrentReviewSkippedStage
+        ? getNextStage(ticket.template, "review", ticket.tddMode)
+        : getNextStage(ticket.template, stage, ticket.tddMode);
   if (!nextStage) {
     const readyTicket: Ticket = {
       ...ticket,

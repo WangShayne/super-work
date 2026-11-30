@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import type {
   ReasoningEffort,
   WorkerDriver,
@@ -26,6 +27,12 @@ export function buildCodexCliArgs(input: WorkerTurnInput): string[] {
       `model_reasoning_effort="${normalizeCodexEffort(input.effort)}"`,
     );
   }
+  const imageFlags: string[] = [];
+  for (const imgPath of (input.imagePaths ?? []).slice(0, 4)) {
+    if (imgPath && existsSync(imgPath)) {
+      imageFlags.push("--image", imgPath);
+    }
+  }
 
   if (input.nativeSessionId) {
     // codex exec resume does NOT accept -s or -C; cwd is passed to Bun.spawn
@@ -35,9 +42,9 @@ export function buildCodexCliArgs(input: WorkerTurnInput): string[] {
   const readOnly = input.stage === "plan" || input.stage === "review";
   // codex-cli 0.166.0 forbids combining -s with --approve-for-me
   if (readOnly) {
-    return ["exec", "--json", ...extraFlags, "-s", "read-only", input.prompt];
+    return ["exec", "--json", ...extraFlags, ...imageFlags, "-s", "read-only", input.prompt];
   }
-  return ["exec", "--json", ...extraFlags, "--approve-for-me", input.prompt];
+  return ["exec", "--json", ...extraFlags, ...imageFlags, "--approve-for-me", input.prompt];
 }
 
 export function parseCodexStreamLine(line: string): WorkerStreamEvent[] {

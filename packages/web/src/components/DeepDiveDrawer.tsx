@@ -235,16 +235,26 @@ export function DeepDiveDrawer({
     setDetail(d);
   };
 
-  const handleLiveSteer = async (e: React.FormEvent) => {
+  const handleLiveSteer = async (
+    e: React.FormEvent,
+    rich?: import("./deep-dive/DrawerChrome.tsx").SteerRichPayload,
+  ) => {
     e.preventDefault();
-    if (!steerInstruction.trim()) return;
+    if (!steerInstruction.trim() && !(rich?.attachments && rich.attachments.length > 0)) return;
     setSteering(true);
     setDeliveryError(null);
     try {
       await api.steerTicket(ticketId, {
         instruction: steerInstruction.trim(),
         // 'auto' clears any pin; a profile id pins that model; '' leaves the current choice alone
-        ...(steerModel === "auto" ? { preferredEngine: "auto" as const } : steerModel ? { preferredModelId: steerModel } : {}),
+        ...(steerModel === "auto"
+          ? { preferredEngine: "auto" as const }
+          : steerModel
+            ? { preferredModelId: steerModel }
+            : {}),
+        ...(rich?.attachments ? { attachments: rich.attachments } : {}),
+        ...(rich?.resolvedLinks ? { resolvedLinks: rich.resolvedLinks } : {}),
+        ...(rich?.mentionedPaths ? { mentionedPaths: rich.mentionedPaths } : {}),
       });
       setSteerInstruction("");
       setSteerModel("");
@@ -649,6 +659,7 @@ export function DeepDiveDrawer({
           return (
             <SteerBar
               steerable={steerable}
+              repoId={ticket?.repoId}
               value={steerable ? steerInstruction : followUp}
               onChange={steerable ? setSteerInstruction : setFollowUp}
               busy={steerable ? steering : sendingMsg}

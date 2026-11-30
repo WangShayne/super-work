@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
 import type { WorkerDriver, WorkerStreamEvent, WorkerTurnInput } from "@super-work/core";
 import { nowIso } from "@super-work/core";
 import { createSanitizedClaudeEnv } from "../llm/control-plane-llm.ts";
@@ -53,6 +55,16 @@ export function buildClaudeCliArgs(input: WorkerTurnInput): string[] {
 
   if (input.nativeSessionId) {
     args.push("--resume", input.nativeSessionId);
+  }
+
+  const allowedImageDirs = new Set<string>();
+  for (const imgPath of (input.imagePaths ?? []).slice(0, 4)) {
+    if (imgPath && existsSync(imgPath)) {
+      allowedImageDirs.add(dirname(imgPath));
+    }
+  }
+  for (const dir of allowedImageDirs) {
+    args.push("--add-dir", dir);
   }
 
   args.push(

@@ -86,7 +86,11 @@ export async function startDaemon(options?: {
   const cliScanner = new CliEnvironmentScanner();
 
   const savedSetup = await stateStore.getSystemSetting<SystemSetupConfig>("setup_config");
-  const mutableLlm = new MutableControlPlaneLLM(buildControlPlaneLLMFromSetup(savedSetup));
+  const mutableLlm = new MutableControlPlaneLLM(
+    buildControlPlaneLLMFromSetup(savedSetup),
+    () => stateStore.getSystemSetting<SystemSetupConfig>("setup_config"),
+    (repoId) => stateStore.getRepo(repoId),
+  );
 
   const scanReport: CliScanReport = await cliScanner.scanAll();
   await stateStore.setSystemSetting("last_cli_scan", scanReport);

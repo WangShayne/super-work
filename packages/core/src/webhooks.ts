@@ -190,7 +190,56 @@ export function parseGithubWebhookEvent(
           webhookEvent: ev,
           action,
           number: num,
+          ...(isPr ? { prNumber: num, prUrl: issue.html_url } : { issueNumber: num }),
           commentId,
+          author,
+          url: comment.html_url,
+        },
+      },
+    };
+  }
+
+  if (ev === "pull_request_review_comment") {
+    if (action !== "created" && action !== "edited") {
+      return { matchedRepo, ignoredReason: `Ignored pull_request_review_comment action '${action}'` };
+    }
+    const pr = (payload.pull_request ?? {}) as Record<string, unknown>;
+    const comment = (payload.comment ?? {}) as Record<string, unknown>;
+    const body = String(comment.body ?? "").trim();
+    if (!body || body.includes("[super-work]")) {
+      return { matchedRepo, ignoredReason: "Empty or self-emitted super-work inline comment" };
+    }
+    const num = Number(pr.number ?? 0);
+    if (!num) return { matchedRepo, ignoredReason: "Missing pull_request.number" };
+    const headObj = (pr.head ?? {}) as Record<string, unknown>;
+    const branch = typeof headObj.ref === "string" ? headObj.ref : undefined;
+    const commentId = String(comment.id ?? Date.now());
+    const author = String(((comment.user ?? {}) as Record<string, unknown>).login ?? "reviewer");
+    const filePath = typeof comment.path === "string" ? comment.path : undefined;
+    const lineNo =
+      typeof comment.line === "number"
+        ? comment.line
+        : typeof comment.original_line === "number"
+          ? comment.original_line
+          : undefined;
+    const loc = filePath ? `${filePath}${lineNo ? `:${lineNo}` : ""}` : "diff";
+    const diffHunk = typeof comment.diff_hunk === "string" ? `\nDiff hunk:\n${comment.diff_hunk.slice(-600)}` : "";
+    return {
+      matchedRepo,
+      trigger: {
+        repoId: matchedRepo.id,
+        source: "github_pr",
+        externalRef: `github:pr_inline_comment:${commentId}`,
+        threadKey: `github:pr:${num}`,
+        title: `PR #${num} inline review (${loc})`,
+        rawText: `[Inline Review on ${loc}] (@${author}):\n${body}${diffHunk}`,
+        payload: {
+          webhookEvent: ev,
+          prNumber: num,
+          branch,
+          prUrl: pr.html_url,
+          filePath,
+          line: lineNo,
           author,
           url: comment.html_url,
         },
@@ -209,8 +258,13 @@ export function parseGithubWebhookEvent(
     if (state === "approved" && !body) {
       return { matchedRepo, ignoredReason: "Ignored empty PR approval review" };
     }
+    if (body.includes("[super-work]")) {
+      return { matchedRepo, ignoredReason: "Ignored [super-work] review" };
+    }
     const num = Number(pr.number ?? 0);
     if (!num) return { matchedRepo, ignoredReason: "Missing pull_request.number" };
+    const headObj = (pr.head ?? {}) as Record<string, unknown>;
+    const branch = typeof headObj.ref === "string" ? headObj.ref : undefined;
     const reviewId = String(review.id ?? Date.now());
     const author = String(((review.user ?? {}) as Record<string, unknown>).login ?? "reviewer");
     return {
@@ -225,6 +279,8 @@ export function parseGithubWebhookEvent(
         payload: {
           webhookEvent: ev,
           prNumber: num,
+          branch,
+          prUrl: pr.html_url,
           reviewId,
           state,
           author,
@@ -278,6 +334,7 @@ export function parseGithubWebhookEvent(
           runId,
           conclusion,
           prNumber: prNum || undefined,
+          branch: headBranch,
           headBranch,
           url: obj.html_url,
         },
@@ -411,6 +468,25 @@ export function parseGitlabWebhookEvent(
       const mr = (payload.merge_request ?? {}) as Record<string, unknown>;
       const iid = Number(mr.iid ?? 0);
       if (!iid) return { matchedRepo, ignoredReason: "Missing merge_request.iid on note" };
+      const branch = typeof mr.source_branch === "string" ? mr.source_branch : undefined;
+      const prUrl = typeof mr.url === "string" ? mr.url : typeof mr.web_url === "string" ? mr.web_url : undefined;
+      const pos = (attrs.position ?? {}) as Record<string, unknown>;
+      const filePath =
+        typeof pos.new_path === "string"
+          ? pos.new_path
+          : typeof pos.old_path === "string"
+            ? pos.old_path
+            : undefined;
+      const lineNo =
+        typeof pos.new_line === "number"
+          ? pos.new_line
+          : typeof pos.old_line === "number"
+            ? pos.old_line
+            : undefined;
+      const loc = filePath ? `${filePath}${lineNo ? `:${lineNo}` : ""}` : undefined;
+      const formattedText = loc
+        ? `[Inline MR Review on ${loc}] (@${author}):\n${noteBody}`
+        : noteBody;
       return {
         matchedRepo,
         trigger: {
@@ -418,11 +494,15 @@ export function parseGitlabWebhookEvent(
           source: "gitlab_mr",
           externalRef: `gl:${projectPath}:mr:${iid}:note:${noteId}`,
           threadKey: `gl:${projectPath}:mr:${iid}`,
-          title: `MR !${iid} review note`,
-          rawText: noteBody,
+          title: loc ? `MR !${iid} inline review (${loc})` : `MR !${iid} review note`,
+          rawText: formattedText,
           payload: {
             webhookEvent: "gitlab_mr_note",
             prNumber: iid,
+            branch,
+            prUrl,
+            filePath,
+            line: lineNo,
             author,
             gitlabProjectPath: projectPath,
             url: attrs.url,
@@ -454,6 +534,7 @@ export function parseGitlabWebhookEvent(
           webhookEvent: "gitlab_pipeline",
           runId: pipelineId,
           prNumber: mrIid || undefined,
+          branch: ref,
           headBranch: ref,
           gitlabProjectPath: projectPath,
         },

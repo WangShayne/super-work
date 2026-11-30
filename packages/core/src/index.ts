@@ -35,3 +35,5 @@ export * from "./autonomy-preset.ts";
 export * from "./inbox-taxonomy.ts";
 export * from "./repo-autodetect.ts";
 export * from "./model-registry.ts";
+export * from "./model-leaderboard.ts";
+export * from "./rich-context.ts";

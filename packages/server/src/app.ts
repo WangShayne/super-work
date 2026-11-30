@@ -21,6 +21,7 @@ import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
 import { createLiveEventBuffer } from "./live-event-buffer.ts";
 import { registerAutonomyRoutes } from "./routes/autonomy-routes.ts";
+import { registerContextRoutes } from "./routes/context-routes.ts";
 import type { ServerRouteContext } from "./routes/context.ts";
 import { registerInboxOutboxRoutes } from "./routes/inbox-outbox-routes.ts";
 import { registerMcpWebhookRoutes } from "./routes/mcp-webhook-routes.ts";
@@ -275,6 +276,7 @@ export function createServerApp(deps: ServerAppDeps): Hono {
 
   registerSetupSystemRoutes(routeCtx);
   registerRepoRoutes(routeCtx);
+  registerContextRoutes(routeCtx);
   registerTicketRoutes(routeCtx);
   registerInboxOutboxRoutes(routeCtx);
   registerAutonomyRoutes(routeCtx);

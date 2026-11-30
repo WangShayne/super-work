@@ -61,6 +61,22 @@ function extractScopeTags(text: string): string[] {
 }
 
 /**
+ * Extract `@path/to/file` or `@dir/sub/` repository mentions (excluding `@super-work`, plain `@username`, and emails).
+ */
+export function extractMentionedPaths(text: string): string[] {
+  if (!text) return [];
+  const found: string[] = [];
+  const re = /(?:^|[\s([{"'`])@((?:[a-zA-Z0-9_.-]+\/)+[a-zA-Z0-9_.*-]*|[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]{1,8})(?=$|[\s)\]}"'`,.;:!?])/g;
+  for (const m of text.matchAll(re)) {
+    const raw = (m[1] ?? "").replace(/[),.;:\]]+$/, "").trim();
+    if (!raw || raw.toLowerCase() === "super-work") continue;
+    const cleaned = raw.endsWith("/") ? `${raw.replace(/\/+$/, "")}/**` : raw;
+    found.push(normalizeScopePattern(cleaned));
+  }
+  return Array.from(new Set(found));
+}
+
+/**
  * Infers a RefactorGuard for hotspot / behavior-preserving refactor requirements that name a
  * primary (non-test) source file.
  */
@@ -99,11 +115,12 @@ function inferModuleScopedPaths(
   requirement: string,
   probeContext?: RepoProbeContextPack,
 ): string[] {
-  // Explicit `scope:` tags take priority: no sweeping in path literals or package-wide expansion.
+  const mentions = extractMentionedPaths(requirement);
+  // Explicit `scope:` tags take priority, while still allowing explicitly @-mentioned files.
   const scopeTags = extractScopeTags(requirement);
-  if (scopeTags.length > 0) return Array.from(new Set(scopeTags));
+  if (scopeTags.length > 0) return Array.from(new Set([...scopeTags, ...mentions]));
 
-  const explicit = extractExplicitScopedPaths(requirement);
+  const explicit = Array.from(new Set([...extractExplicitScopedPaths(requirement), ...mentions]));
   if (explicit.length > 0) {
     // Expand file-level mentions to cover sibling test files when pointing into a package dir
     const pkgRoots = new Set<string>();

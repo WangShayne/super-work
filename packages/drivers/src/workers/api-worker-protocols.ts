@@ -140,6 +140,11 @@ function parseArgs(raw: unknown): { args: unknown; argsError?: string } {
   }
 }
 
+export interface ApiInlineImage {
+  mimeType: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+  base64: string;
+}
+
 export class OpenAiSession implements ProtocolSession {
   private readonly messages: Array<Record<string, unknown>>;
 
@@ -149,10 +154,21 @@ export class OpenAiSession implements ProtocolSession {
     prompt: string,
     private readonly tools: ApiToolSpec[],
     private readonly maxTokens = DEFAULT_MAX_TOKENS,
+    images?: readonly ApiInlineImage[],
   ) {
+    const userContent: unknown =
+      images && images.length > 0
+        ? [
+            { type: "text", text: prompt },
+            ...images.map((img) => ({
+              type: "image_url",
+              image_url: { url: `data:${img.mimeType};base64,${img.base64}` },
+            })),
+          ]
+        : prompt;
     this.messages = [
       { role: "system", content: system },
-      { role: "user", content: prompt },
+      { role: "user", content: userContent },
     ];
   }
 
@@ -210,8 +226,23 @@ export class AnthropicSession implements ProtocolSession {
     prompt: string,
     private readonly tools: ApiToolSpec[],
     private readonly maxTokens = DEFAULT_MAX_TOKENS,
+    images?: readonly ApiInlineImage[],
   ) {
-    this.messages = [{ role: "user", content: prompt }];
+    const userContent: unknown =
+      images && images.length > 0
+        ? [
+            ...images.map((img) => ({
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: img.mimeType,
+                data: img.base64,
+              },
+            })),
+            { type: "text", text: prompt },
+          ]
+        : prompt;
+    this.messages = [{ role: "user", content: userContent }];
   }
 
   async send(signal: AbortSignal): Promise<ModelReply> {
@@ -263,10 +294,11 @@ export function createProtocolSession(
   system: string,
   prompt: string,
   tools: ApiToolSpec[],
+  images?: readonly ApiInlineImage[],
 ): ProtocolSession {
   return cfg.preset === "anthropic"
-    ? new AnthropicSession(cfg, system, prompt, tools)
-    : new OpenAiSession(cfg, system, prompt, tools);
+    ? new AnthropicSession(cfg, system, prompt, tools, DEFAULT_MAX_TOKENS, images)
+    : new OpenAiSession(cfg, system, prompt, tools, DEFAULT_MAX_TOKENS, images);
 }
 
 /** Minimal `max_tokens: 16` ping used for connectivity tests. */

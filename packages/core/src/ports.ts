@@ -7,6 +7,7 @@ import type {
   CasebookEntry,
   ChainOfRecall,
   ConflictFileHunk,
+  ContextImageAttachment,
   ControlProbeRequest,
   ControlProbeStep,
   DagNodeMutationInput,
@@ -29,6 +30,7 @@ import type {
   MemorySearchHit,
   MergeTrainEntry,
   MergeTrainEntryStatus,
+  ModelEmpiricalStats,
   OutboxAction,
   OutboxEntry,
   OutboxStatus,
@@ -41,6 +43,7 @@ import type {
   RepoMetricsSummary,
   RepoProbeContextPack,
   RequirementIntakePlan,
+  ResolvedExternalLink,
   RestoreCheckpointInput,
   RevertResult,
   ReviewCommentStatus,
@@ -355,6 +358,10 @@ export interface WorkspaceProvider {
   deleteBranch?(rootRepoPath: string, branchName: string): Promise<void>;
   listWorktreeDirs(): Promise<string[]>;
   cleanupWorkspace(worktreePath: string, rootRepoPath?: string): Promise<void>;
+  /** v1.9.0 Lazily pre-warms 1 idle worktree for an active repository in the background. */
+  warmWorkspace?(repo: RepoConfig): Promise<{ worktreePath: string; reused: boolean } | null>;
+  /** v1.9.0 Cleans up pre-warmed idle worktrees (for a deleted repo or all orphaned warm worktrees). */
+  cleanupWarmWorktrees?(repoId?: string, rootRepoPath?: string): Promise<number>;
 
   // Read-only Repo Probes & Golden Eval Worktrees (v1.1.0 A.1 / D.1)
   runRepoPreProbe?(
@@ -496,6 +503,11 @@ export interface StateStore {
   // Daily Budget & Metrics
   getDailyRepoSpendUsd(repoId: string, utcDatePrefix: string): Promise<number>;
   getMetricsSummary(repoId?: string, utcDatePrefix?: string): Promise<RepoMetricsSummary>;
+  /** v1.9.0 Empirical leaderboard metrics per ModelProfile (global or repo-filtered). */
+  getModelEmpiricalStats?(
+    profiles: readonly import("./types.ts").ModelProfile[],
+    repoId?: string,
+  ): Promise<ModelEmpiricalStats[]>;
 
   // Memory & Chain of Recall
   indexMemoryDocument(doc: {
@@ -657,6 +669,13 @@ export interface DirectTicketInput {
   campaignWave?: number;
   targetBranch?: string;
   barrierGroupId?: string;
+  /** v1.9.0 Rich context & PR/MR takeover metadata. */
+  attachments?: ContextImageAttachment[];
+  resolvedLinks?: ResolvedExternalLink[];
+  mentionedPaths?: string[];
+  branchName?: string;
+  prNumber?: number;
+  prUrl?: string;
 }
 
 export interface CreateEpicInput {
@@ -674,6 +693,9 @@ export interface CreateEpicInput {
   effortOverride?: ReasoningEffort;
   maxCostUsdPerSubtask?: number;
   subtasks?: EpicSubtaskSpec[];
+  attachments?: ContextImageAttachment[];
+  resolvedLinks?: ResolvedExternalLink[];
+  mentionedPaths?: string[];
 }
 
 export interface IngestTriggerInput {

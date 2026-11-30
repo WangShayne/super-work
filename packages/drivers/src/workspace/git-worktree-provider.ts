@@ -18,6 +18,11 @@ import { prepareThreeWayConflictWorkspaceImpl, mergeBranchToBaseImpl, revertMerg
 import { getChangedFilesSinceImpl, revertPathsToCommitImpl, captureWorktreeCheckpointImpl, restoreWorktreeCheckpointImpl, cleanupTicketCheckpointsImpl, listCheckpointRefsImpl, deleteGitRefImpl } from "./git-conflict-checkpoints.ts";
 import { executeMilestoneReleaseImpl } from "./git-milestone-release.ts";
 import { inspectAutoReleaseStateImpl } from "./git-auto-release-state.ts";
+import {
+  claimWarmWorkspaceImpl,
+  cleanupWarmWorktreesImpl,
+  warmWorkspaceImpl,
+} from "./git-warm-pool.ts";
 
 export { allocateFreeLocalPort, runGit, type GitCommandResult } from "./git-command-runner.ts";
 export type { BrowserCheckRunner } from "./git-workspace-context.ts";
@@ -151,10 +156,21 @@ export class GitWorktreeProvider implements WorkspaceProvider {
     if (localBranchRef.exitCode === 0) {
       addRes = await runGit(["worktree", "add", worktreePath, branchName], repo.rootPath);
     } else {
-      const remoteBranchRef = await runGit(
+      let remoteBranchRef = await runGit(
         ["show-ref", "--verify", "--quiet", `refs/remotes/origin/${branchName}`],
         repo.rootPath,
       );
+      if (remoteBranchRef.exitCode !== 0 && ticket.prNumber) {
+        // External PR/MR takeover: fetch remote source branch into origin/<branchName> on demand
+        await runGit(
+          ["fetch", "--quiet", "origin", `${branchName}:refs/remotes/origin/${branchName}`],
+          repo.rootPath,
+        ).catch(() => {});
+        remoteBranchRef = await runGit(
+          ["show-ref", "--verify", "--quiet", `refs/remotes/origin/${branchName}`],
+          repo.rootPath,
+        );
+      }
       if (remoteBranchRef.exitCode === 0) {
         addRes = await runGit(
           ["worktree", "add", "-b", branchName, worktreePath, `origin/${branchName}`],
@@ -162,6 +178,16 @@ export class GitWorktreeProvider implements WorkspaceProvider {
         );
       } else {
         const startPoint = options?.startPoint ?? repo.baseBranch;
+        // Try claiming a pre-warmed idle worktree in <100ms before falling back to cold git worktree add
+        const claimedWarm = await claimWarmWorkspaceImpl(this.ctx(), {
+          repo,
+          worktreePath,
+          branchName,
+          startPoint,
+        });
+        if (claimedWarm) {
+          return { worktreePath, branchName };
+        }
         addRes = await runGit(
           ["worktree", "add", "-b", branchName, worktreePath, startPoint],
           repo.rootPath,
@@ -194,6 +220,14 @@ export class GitWorktreeProvider implements WorkspaceProvider {
     }
 
     return { worktreePath, branchName };
+  }
+
+  async warmWorkspace(repo: RepoConfig): Promise<{ worktreePath: string; reused: boolean } | null> {
+    return warmWorkspaceImpl(this.ctx(), repo);
+  }
+
+  async cleanupWarmWorktrees(repoId?: string, rootRepoPath?: string): Promise<number> {
+    return cleanupWarmWorktreesImpl(this.ctx(), repoId, rootRepoPath);
   }
 
   private async linkRepoNodeModules(...args: Parameters<typeof linkRepoNodeModulesImpl>): ReturnType<typeof linkRepoNodeModulesImpl> {

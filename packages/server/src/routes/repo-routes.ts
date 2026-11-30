@@ -132,8 +132,13 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
       hooks: normalizeHooksConfig(body.hooks),
       preferredImplementEngine: body.preferredImplementEngine ?? "claude",
       preferredReviewEngine: body.preferredReviewEngine ?? "codex",
+      controlModelId: body.controlModelId?.trim() || undefined,
       implementModelId: body.implementModelId?.trim() || undefined,
       reviewModelId: body.reviewModelId?.trim() || undefined,
+      enforceModelAllowlist: Boolean(body.enforceModelAllowlist),
+      allowedModelIds: Array.isArray(body.allowedModelIds)
+        ? body.allowedModelIds.map((s) => String(s).trim()).filter(Boolean)
+        : undefined,
       fallbackEngines: Array.isArray(body.fallbackEngines)
         ? body.fallbackEngines.filter((e): e is WorkerEngineId => Boolean(e))
         : undefined,
@@ -197,12 +202,18 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
       | "blueprints"
       | "hooks"
       | "verificationStrategy"
+      | "controlModelId"
       | "implementModelId"
       | "reviewModelId"
+      | "enforceModelAllowlist"
+      | "allowedModelIds"
     > & {
-      /** v1.8.1: ModelProfile id or 'auto'; null/'' clears the repo-level binding. */
+      /** v1.9.0: Per-repo role overrides; null/''/'inherit' clears the repo-level binding to inherit global. */
+      controlModelId?: string | null;
       implementModelId?: string | null;
       reviewModelId?: string | null;
+      enforceModelAllowlist?: boolean | null;
+      allowedModelIds?: string[] | null;
       autonomyPreset?: AutonomyPreset | null;
       verificationStrategy?: VerificationStrategy | null;
       maxConcurrentWorkers?: number | null;
@@ -230,14 +241,34 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
       autonomyPreset: preset ?? (presetRaw === null ? undefined : existing.autonomyPreset),
       name: patch.name?.trim() || existing.name,
       baseBranch: patch.baseBranch?.trim() || existing.baseBranch,
+      controlModelId:
+        patch.controlModelId !== undefined
+          ? patch.controlModelId && patch.controlModelId.trim() !== "inherit"
+            ? patch.controlModelId.trim() || undefined
+            : undefined
+          : existing.controlModelId,
       implementModelId:
         patch.implementModelId !== undefined
-          ? patch.implementModelId?.trim() || undefined
+          ? patch.implementModelId && patch.implementModelId.trim() !== "inherit"
+            ? patch.implementModelId.trim() || undefined
+            : undefined
           : existing.implementModelId,
       reviewModelId:
         patch.reviewModelId !== undefined
-          ? patch.reviewModelId?.trim() || undefined
+          ? patch.reviewModelId && patch.reviewModelId.trim() !== "inherit"
+            ? patch.reviewModelId.trim() || undefined
+            : undefined
           : existing.reviewModelId,
+      enforceModelAllowlist:
+        patch.enforceModelAllowlist !== undefined
+          ? Boolean(patch.enforceModelAllowlist)
+          : existing.enforceModelAllowlist,
+      allowedModelIds:
+        patch.allowedModelIds !== undefined
+          ? patch.allowedModelIds === null
+            ? undefined
+            : patch.allowedModelIds.map((s) => String(s).trim()).filter(Boolean)
+          : existing.allowedModelIds,
       fallbackEngines:
         patch.fallbackEngines !== undefined
           ? patch.fallbackEngines === null

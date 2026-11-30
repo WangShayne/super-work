@@ -1,5 +1,6 @@
-import { newId } from "@super-work/core";
+import { normalizeSystemSetupConfig, newId } from "@super-work/core";
 import type {
+  ContextImageAttachment,
   CreateEpicInput,
   DagNodeMutationInput,
   DeliveryGatePolicy,
@@ -9,12 +10,15 @@ import type {
   ReasoningEffort,
   RepoConfig,
   RequirementIntakeInput,
+  ResolvedExternalLink,
   RestoreCheckpointInput,
   ReviewCommentStatus,
   SubmitReviewCommentsInput,
+  SystemSetupConfig,
   TicketStatus,
   WorkerEngineId,
 } from "@super-work/core";
+import { enrichAttachmentsWithVisionDigest } from "@super-work/drivers";
 import type { ServerRouteContext } from "./context.ts";
 
 export function registerTicketRoutes(ctx: ServerRouteContext): void {
@@ -263,15 +267,33 @@ export function registerTicketRoutes(ctx: ServerRouteContext): void {
       instruction?: string;
       preferredEngine?: EnginePreference;
       preferredModelId?: string;
+      attachments?: ContextImageAttachment[];
+      resolvedLinks?: ResolvedExternalLink[];
+      mentionedPaths?: string[];
     };
-    if (!body.instruction?.trim()) {
+    if (!body.instruction?.trim() && !(Array.isArray(body.attachments) && body.attachments.length > 0)) {
       return c.json({ error: "instruction is required" }, 400);
     }
     try {
+      const existingTicket = await stateStore.getTicket(id);
+      const repo = existingTicket ? await stateStore.getRepo(existingTicket.repoId) : null;
+      const savedSetup = await stateStore.getSystemSetting<SystemSetupConfig>("setup_config");
+      const enrichedAttachments = Array.isArray(body.attachments) && body.attachments.length > 0
+        ? await enrichAttachmentsWithVisionDigest({
+            attachments: body.attachments,
+            setupConfig: normalizeSystemSetupConfig(savedSetup),
+            repo,
+            targetModelId: body.preferredModelId?.trim() || existingTicket?.preferredModelId,
+            userPrompt: body.instruction,
+          })
+        : undefined;
       const ticket = await kernel.steerTicket(id, {
-        instruction: body.instruction.trim(),
+        instruction: body.instruction?.trim() || "Inspect attached visual/context update and adjust accordingly.",
         preferredEngine: body.preferredEngine,
         preferredModelId: body.preferredModelId?.trim() || undefined,
+        attachments: enrichedAttachments,
+        resolvedLinks: Array.isArray(body.resolvedLinks) ? body.resolvedLinks : undefined,
+        mentionedPaths: Array.isArray(body.mentionedPaths) ? body.mentionedPaths : undefined,
       });
       void kernel.tick();
       return c.json({ ticket });
@@ -507,13 +529,33 @@ export function registerTicketRoutes(ctx: ServerRouteContext): void {
 
   app.post("/api/intake", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as Partial<RequirementIntakeInput>;
-    if (!body.repoId || !body.requirement?.trim()) {
+    if (
+      !body.repoId ||
+      (!body.requirement?.trim() && !(Array.isArray(body.attachments) && body.attachments.length > 0))
+    ) {
       return c.json({ error: "repoId and requirement are required" }, 400);
     }
     try {
+      const [repo, savedSetup] = await Promise.all([
+        stateStore.getRepo(body.repoId),
+        stateStore.getSystemSetting<SystemSetupConfig>("setup_config"),
+      ]);
+      const rawReq =
+        body.requirement?.trim() ||
+        "Inspect the attached screenshot(s) and linked context, diagnose the issue or UI specification, and implement the fix.";
+      const enrichedAttachments =
+        !body.previewOnly && Array.isArray(body.attachments) && body.attachments.length > 0
+          ? await enrichAttachmentsWithVisionDigest({
+              attachments: body.attachments,
+              setupConfig: normalizeSystemSetupConfig(savedSetup),
+              repo,
+              targetModelId: body.preferredModelId?.trim() || undefined,
+              userPrompt: rawReq,
+            })
+          : body.attachments;
       const result = await kernel.intakeRequirement({
         repoId: body.repoId,
-        requirement: body.requirement.trim(),
+        requirement: rawReq,
         title: body.title?.trim() || undefined,
         preferredRoute: body.preferredRoute,
         preferredEngine: body.preferredEngine,
@@ -530,6 +572,9 @@ export function registerTicketRoutes(ctx: ServerRouteContext): void {
         targetValue: body.targetValue,
         modelOverride: body.modelOverride,
         effortOverride: body.effortOverride,
+        attachments: enrichedAttachments,
+        resolvedLinks: Array.isArray(body.resolvedLinks) ? body.resolvedLinks : undefined,
+        mentionedPaths: Array.isArray(body.mentionedPaths) ? body.mentionedPaths : undefined,
       });
       if (!body.previewOnly) {
         void kernel.tick();

@@ -47,7 +47,7 @@ export function registerSetupSystemRoutes(ctx: ServerRouteContext): void {
   registerTestGitlabRoute(ctx);
   registerListModelsRoute(ctx);
 
-  /** 保存 setup_config、热切换控制面 LLM，并同步各仓库的首选引擎（configure 与 quick-start 共用）。 */
+  /** 保存 setup_config、热切换控制面 LLM，并在显式 syncRepos!==false 时同步未锁白名单仓库的首选模型。 */
   async function persistSetupConfig(nextConfig: SystemSetupConfig, syncRepos = true): Promise<void> {
     await stateStore.setSystemSetting("setup_config", nextConfig);
     if (ctx.mutableLlm) {
@@ -55,6 +55,7 @@ export function registerSetupSystemRoutes(ctx: ServerRouteContext): void {
     }
     if (syncRepos === false) return;
     for (const repo of await stateStore.listRepos()) {
+      if (repo.enforceModelAllowlist) continue;
       await stateStore.upsertRepo({
         ...repo,
         preferredImplementEngine: nextConfig.preferredImplementEngine,

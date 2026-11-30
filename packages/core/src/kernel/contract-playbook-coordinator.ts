@@ -134,6 +134,26 @@ export async function syncRepoContractOp(
       contract.conventions !== undefined
         ? contract.conventions.trim() || undefined
         : repo.conventions,
+    controlModelId:
+      contract.controlModelId !== undefined
+        ? contract.controlModelId.trim() || undefined
+        : repo.controlModelId,
+    implementModelId:
+      contract.implementModelId !== undefined
+        ? contract.implementModelId.trim() || undefined
+        : repo.implementModelId,
+    reviewModelId:
+      contract.reviewModelId !== undefined
+        ? contract.reviewModelId.trim() || undefined
+        : repo.reviewModelId,
+    enforceModelAllowlist:
+      contract.enforceModelAllowlist !== undefined
+        ? Boolean(contract.enforceModelAllowlist)
+        : repo.enforceModelAllowlist,
+    allowedModelIds:
+      contract.allowedModelIds !== undefined
+        ? contract.allowedModelIds.map((s) => String(s).trim()).filter(Boolean)
+        : repo.allowedModelIds,
     contractSyncedHash: rawHash,
     contractSyncedAt: ts,
     updatedAt: ts,

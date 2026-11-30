@@ -24,7 +24,7 @@ export interface TurnWorkerAuthAndModel {
   cliArgsTemplate?: string;
 }
 
-/** v1.8.1: picks the ModelProfile (if any) for a stage; `legacyEngine` is returned when no profile applies. */
+/** v1.8.1+v1.9.0: picks the ModelProfile (if any) for a stage, enforcing repo allowlist & empirical weighting. */
 export async function selectStageProfile(
   ctx: KernelCoordinatorContext,
   input: {
@@ -35,19 +35,43 @@ export async function selectStageProfile(
     availableEngines: WorkerEngineId[];
     trippedEngines: WorkerEngineId[];
     legacyEngine: WorkerEngineId;
+    explicitImplementProfileId?: string;
+    explicitImplementEngine?: WorkerEngineId;
   },
-): Promise<{ engine: WorkerEngineId; profile?: ModelProfile }> {
+): Promise<{ engine: WorkerEngineId; profile?: ModelProfile; blockedByAllowlist?: boolean }> {
   const { ticket, repo, stage, setupConfig } = input;
-  if (!setupConfig?.modelProfiles?.length) return { engine: input.legacyEngine };
-  let implementProfileId: string | undefined;
-  let implementEngine: WorkerEngineId | undefined;
-  if (stage === "review") {
+  if (!setupConfig?.modelProfiles?.length) {
+    return repo.enforceModelAllowlist
+      ? { engine: input.legacyEngine, blockedByAllowlist: true }
+      : { engine: input.legacyEngine };
+  }
+  let implementProfileId = input.explicitImplementProfileId;
+  let implementEngine = input.explicitImplementEngine;
+  if (stage === "review" && !implementProfileId && !implementEngine) {
     const runs = await ctx.stateStore.listStageRuns(ticket.id);
     const last = [...runs].reverse().find((r) => r.stage === "implement" && r.status === "completed");
     implementProfileId = last?.modelProfileId;
     implementEngine = last?.engine;
   }
+
+  let empiricalStats: Map<string, { implementRuns: number; compositeScore: number }> | undefined;
+  if (ctx.stateStore.getModelEmpiricalStats) {
+    try {
+      const repoStats = await ctx.stateStore.getModelEmpiricalStats(setupConfig.modelProfiles, repo.id);
+      const hasMatureRepoStats = repoStats.some((s) => s.implementRuns >= 3);
+      const chosenStats = hasMatureRepoStats
+        ? repoStats
+        : await ctx.stateStore.getModelEmpiricalStats(setupConfig.modelProfiles);
+      empiricalStats = new Map(
+        chosenStats.map((s) => [s.profileId, { implementRuns: s.implementRuns, compositeScore: s.compositeScore }]),
+      );
+    } catch {
+      // Empirical leaderboard lookup is advisory; never fail stage routing
+    }
+  }
+
   const pref = ticket.preferredEngine ?? repo.preferredImplementEngine;
+  const hasImages = Boolean(ticket.inlineMemory?.attachments && ticket.inlineMemory.attachments.length > 0);
   return resolveStageModelSelection({
     stage,
     ticket,
@@ -59,6 +83,8 @@ export async function selectStageProfile(
     implementEngine,
     legacyEngine: input.legacyEngine,
     explicitEngine: pref !== undefined && pref !== "auto",
+    empiricalStats,
+    hasImages,
   });
 }
 

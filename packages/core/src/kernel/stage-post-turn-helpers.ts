@@ -1,6 +1,7 @@
 import { pickNextFallbackEngine, resolveAllowedEngineWhitelist } from "../arena.ts";
 import { resolveSteerModelFields } from "../model-registry.ts";
 import { getAlternateEngine } from "../pipeline.ts";
+import { mergeAllowedPathsWithMentions, mergeInlineRichContext } from "../rich-context.ts";
 import type { buildStageToolProfile } from "../tool-profiler.ts";
 import type {
   RepoConfig,
@@ -144,6 +145,14 @@ export async function handleLiveSteerOp(
 
   const steeredTicket: Ticket = {
     ...ticket,
+    mandate: {
+      ...ticket.mandate,
+      allowedPaths: mergeAllowedPathsWithMentions(
+        ticket.mandate.allowedPaths,
+        pendingSteer.mentionedPaths,
+        pendingSteer.instruction,
+      ),
+    },
     status: "queued",
     steerCount: (ticket.steerCount ?? 0) + 1,
     costUsd: ticket.costUsd + stageCostUsd,
@@ -151,19 +160,27 @@ export async function handleLiveSteerOp(
     preferredEngine: steerModel.enginePref ?? ticket.preferredEngine,
     ...(steerModel.modelFields ?? {}),
     activeEngine: switchedEngine,
-    inlineMemory: {
-      ...ticket.inlineMemory,
-      stageNotes: [...ticket.inlineMemory.stageNotes, steerNote],
-      threadUpdates: [
-        ...ticket.inlineMemory.threadUpdates,
-        {
-          triggerId: newId("str"),
-          message: `[Live Steer]: ${pendingSteer.instruction}`,
-          createdAt: ts,
-        },
-      ],
-      activeHint: `[LIVE STEER]: ${pendingSteer.instruction}`,
-    },
+    inlineMemory: mergeInlineRichContext(
+      {
+        ...ticket.inlineMemory,
+        stageNotes: [...ticket.inlineMemory.stageNotes, steerNote],
+        threadUpdates: [
+          ...ticket.inlineMemory.threadUpdates,
+          {
+            triggerId: newId("str"),
+            message: `[Live Steer]: ${pendingSteer.instruction}`,
+            createdAt: ts,
+          },
+        ],
+        activeHint: `[LIVE STEER]: ${pendingSteer.instruction}`,
+      },
+      {
+        attachments: pendingSteer.attachments,
+        resolvedLinks: pendingSteer.resolvedLinks,
+        mentionedPaths: pendingSteer.mentionedPaths,
+        textForMentions: pendingSteer.instruction,
+      },
+    ),
     updatedAt: ts,
   };
   await ctx.stateStore.saveTicket(steeredTicket);

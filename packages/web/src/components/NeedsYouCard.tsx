@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -17,13 +17,16 @@ import { formatInboxKind, useI18n } from "../i18n.tsx";
 import type {
   ArenaCandidateResult,
   ConflictSemanticContext,
+  ContextImageAttachment,
   EpicReplanProposal,
   InboxItem,
   PreviewSession,
+  ResolvedExternalLink,
   Ticket,
   TicketRiskAssessment,
   WorkerClarificationRequest,
 } from "../types.ts";
+import { RichContextStrip, useRichContextController } from "./context/RichContextStrip.tsx";
 
 export type ResolveOptions = {
   expandMandate?: boolean;
@@ -31,6 +34,9 @@ export type ResolveOptions = {
   arenaWinnerId?: string;
   selectedOption?: string;
   milestoneRelease?: MilestoneReleaseOptions;
+  attachments?: ContextImageAttachment[];
+  resolvedLinks?: ResolvedExternalLink[];
+  mentionedPaths?: string[];
 };
 
 export type ResolveHandler = (
@@ -67,6 +73,13 @@ export function NeedsYouCard({
   const { locale, t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [note, setNote] = useState("");
+  const noteInputRef = useRef<HTMLInputElement | null>(null);
+  const richCtx = useRichContextController({
+    repoId: item.repoId,
+    value: note,
+    onChange: setNote,
+    inputRef: noteInputRef,
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [choice, setChoice] = useState<string | undefined>();
@@ -129,7 +142,14 @@ export function NeedsYouCard({
     setBusy(true);
     setError("");
     try {
-      await onResolve(item.id, decision, note.trim() || undefined, deliveryAction, options);
+      const mergedOptions: ResolveOptions = {
+        ...(options ?? {}),
+        ...(richCtx.attachments.length > 0 ? { attachments: richCtx.attachments } : {}),
+        ...(richCtx.resolvedLinks.length > 0 ? { resolvedLinks: richCtx.resolvedLinks } : {}),
+        ...(richCtx.mentionedPaths.length > 0 ? { mentionedPaths: richCtx.mentionedPaths } : {}),
+      };
+      await onResolve(item.id, decision, note.trim() || undefined, deliveryAction, mergedOptions);
+      richCtx.clearRichContext();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -448,12 +468,30 @@ export function NeedsYouCard({
 
       {error && <div className="text-xs text-rose-400 break-words">{error}</div>}
 
-      <div className="flex flex-wrap items-center gap-2">
+      {item.kind !== "milestone_ready" && (
+        <RichContextStrip {...richCtx.stripProps} compact />
+      )}
+
+      <div
+        onDragOver={richCtx.onDragOver}
+        onDragLeave={richCtx.onDragLeave}
+        onDrop={richCtx.onDrop}
+        className="flex flex-wrap items-center gap-2"
+      >
         <input
+          ref={noteInputRef}
           type="text"
           placeholder={t("inbox.notePlaceholder")}
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onPaste={richCtx.onPaste}
+          onChange={(e) => {
+            setNote(e.target.value);
+            richCtx.syncCursorMention(e.target.value, e.target.selectionStart);
+          }}
+          onClick={(e) => richCtx.syncCursorMention(note, e.currentTarget.selectionStart)}
+          onKeyDown={(e) => {
+            richCtx.onKeyDownIntercept(e);
+          }}
           className="flex-1 min-w-[180px] bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
         />
         <button

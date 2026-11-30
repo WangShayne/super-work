@@ -4,7 +4,7 @@
 
 # `super-work` 架构设计与核心契约
 
-基于 DeepSeek Harness 团队《*Super-agent 设计探索：迈向更自主的 Agent 系统*》的核心思想，本文档定义 `super-work`（`v1.8.5`）的双基座总体拓扑、工单阶段状态机、八大核心契约与版本演进脉络。
+基于 DeepSeek Harness 团队《*Super-agent 设计探索：迈向更自主的 Agent 系统*》的核心思想，本文档定义 `super-work`（`v1.9.0`）的双基座总体拓扑、工单阶段状态机、八大核心契约与版本演进脉络。
 
 > **核心设计公理**：AI 辅助研发的主要瓶颈是**人类的注意力带宽**而非单轮模型推理能力。`super-work` 将常驻轻量的分诊监督控制面与沙箱隔离的编码执行面彻底解耦，所有外部写副作用均须通过确定性质量门禁与幂等的 `Transactional Outbox` 受控释放。
 
@@ -15,7 +15,7 @@
 1. [系统总体拓扑 —— 双基座（Dual-Harness）架构](#1-系统总体拓扑--双基座dual-harness架构)
 2. [工单阶段流水线状态机](#2-工单阶段流水线状态机)
 3. [八大核心架构契约](#3-八大核心架构契约)
-4. [版本演进志（`v0.4` → `v1.8.5`）](#4-版本演进志v04--v185)
+4. [版本演进志（`v0.4` → `v1.9.0`）](#4-版本演进志v04--v190)
 
 ---
 
@@ -129,22 +129,22 @@ stateDiagram-v2
 
 ## 3. 八大核心架构契约
 
-### 3.1 双基座执行体系与平级 `ModelProfile` 注册表
-实现于 [model-registry.ts](./packages/core/src/model-registry.ts)、[control-plane-symmetric.ts](./packages/drivers/src/llm/control-plane-symmetric.ts)、[api-worker-driver.ts](./packages/drivers/src/workers/api-worker-driver.ts) 与 [model-discovery.ts](./packages/drivers/src/llm/model-discovery.ts)：
-- 本机 CLI（`kind: "cli"`，`cliEngine: "claude" | "codex" | "opencode" | "gemini"`）与直连 HTTP API（`kind: "api"`，`apiProtocol: "deepseek" | "openai" | "anthropic" | "ollama"`）在 `SystemSetupConfig.modelProfiles` 中共享完全平级的 `ModelProfile` 结构。
-- 任一 `ready` 配置均可自由指派给 **控制模型**（`controlModelId` 或 `"heuristic"`）、**工作实现模型**（`implementModelId` 或 `"auto"`）与 **交叉审查模型**（`reviewModelId` 或 `"auto"` 优先异构模型盲审）。
-- 原始 API Key 仅落盘于服务端本地 SQLite（前端仅接收掩码态 `PublicModelProfile`）；`POST /api/setup/models`（别名 `/api/setup/model`）按协议鉴权头探测上游 `/models`、`/v1/models`、`/model`、`/v1/model`（及本地 Ollama `/api/tags`）并脱敏异常信息。
-- 控制面路由规则（[worker-mandate-rule.ts](./packages/drivers/src/llm/worker-mandate-rule.ts)）与执行面提示词（[memory.ts](./packages/core/src/memory.ts)）严格对齐副作用边界：严禁向隔离 worktree 中的 Worker 生成或执行 `git push`、`gh pr create` 或远端打标指令。
+### 3.1 双基座执行体系、按仓模型白名单与实战胜率榜单
+实现于 [model-registry.ts](./packages/core/src/model-registry.ts)、[model-leaderboard.ts](./packages/core/src/model-leaderboard.ts)、[control-plane-symmetric.ts](./packages/drivers/src/llm/control-plane-symmetric.ts)、[api-worker-driver.ts](./packages/drivers/src/workers/api-worker-driver.ts) 与 [model-discovery.ts](./packages/drivers/src/llm/model-discovery.ts)：
+- 12 款内置主流 CLI（`claude`、`codex`、`opencode`、`gemini`、`dsh`、`grok`、`pi`、`qwen`、`aider`、`goose`、`kimi`、`cursor` + `custom`）与直连 HTTP API（`deepseek`、`openai`、`anthropic`、`ollama`）在 `SystemSetupConfig.modelProfiles` 中共享完全平级的 `ModelProfile` 结构。
+- 任一 `ready` 配置均可指派给全局或按仓覆盖（`RepoConfig.controlModelId` / `implementModelId` / `reviewModelId`）；当开启 `enforceModelAllowlist: true` 时，`filterRepoAllowedProfiles` 在控制分诊、编码、盲审、视觉摘要与故障回退全链路强制拦截白名单外模型，若无合规就绪模型则安全转入 `needs_human`。
+- 本地 SQLite 聚合 `ModelEmpiricalStats` 实战榜单（`GET /api/system/leaderboard`），对 `< 3` 次运行启用中性冷启动保护分（`72`），`>= 3` 次运行按一次过门禁率、速度、花费与熔断惩罚对 `auto` 候选池动态加权排序。
+- 原始 API Key 与 GitLab Token 仅落盘于服务端本地 SQLite（前端仅接收掩码态字段）；Worker 提示词严禁生成或执行 `git push`、`gh pr create` 或远端打标指令。
 
-### 3.2 不可变 `Mandate`、工作树隔离与 OS 原生硬沙箱
-实现于 [mandate.ts](./packages/core/src/mandate.ts) 与 [os-sandbox.ts](./packages/drivers/src/sandbox/os-sandbox.ts)：
-- **派单前路径并发仲裁**：`mandateScopesOverlap(a, b)` 对路径重叠的活跃工单自动注入 `dependsOn`（`waiting_deps`），无重叠工单在各自独立 `git worktree` 中并发推进（自动镜像 Monorepo `packages/*` 符号链接并执行 `setupCommands` 预热）。
+### 3.2 不可变 `Mandate`、预热工作树池与 OS 原生硬沙箱
+实现于 [mandate.ts](./packages/core/src/mandate.ts)、[git-warm-pool.ts](./packages/drivers/src/workspace/git-warm-pool.ts) 与 [os-sandbox.ts](./packages/drivers/src/sandbox/os-sandbox.ts)：
+- **派单前路径并发仲裁与热备池**：`mandateScopesOverlap(a, b)` 对路径重叠的活跃工单自动注入 `dependsOn`（`waiting_deps`）；`GitWarmWorktreePool` 在 `<dataDir>/warm-worktrees/<repoId>` 懒加载维护 1 个已完成依赖软链与 `setupCommands` 预热的热备树，工单启动时通过 `git worktree move` 在 `< 100 ms` 内秒级认领并在后台异步补池（删除仓库时同步清理）。
 - **内核级硬沙箱与分级越界处理**：macOS `sandbox-exec`（Seatbelt）与 Linux `bwrap` 强制锁死当前 worktree 写权限，将 `IMMUTABLE_REPO_PATHS`（`super-work.json`）及 TDD `lockedTestPaths` 挂载为只读，脱敏敏感环境变量并在 `balanced` 模式保留 `localhost:*` 本地测试回环（`strict` 模式门禁彻底断网）。回合结束后 `validateChangedFilesAgainstMandate` 对敏感禁区立即回滚，对普通越界改动原地保留在工作树以支持收件箱 **「一键扩权并继续」** 免重烧 Token。
 
-### 3.3 Smart Intake 智能分诊、两层只读代码探针与多尺度编排
-实现于 [intake.ts](./packages/core/src/intake.ts)、[readonly-repo-prober.ts](./packages/drivers/src/workspace/readonly-repo-prober.ts)、[milestone-coordinator.ts](./packages/core/src/kernel/milestone-coordinator.ts) 与 [campaign-coordinator.ts](./packages/core/src/kernel/campaign-coordinator.ts)：
-- **两层安全探针**：结合 `< 50 ms` 确定性符号/切片/最近提交预勘探与最多 2 轮有界只读工具循环（经 `realpath` 锁定在仓库根目录，严禁触碰 `.env*`、`*.pem`、`*.key` 与 `forbiddenPaths`）。
-- **多尺度自动路由**：`POST /api/intake` 解析显式 `scope:<glob>` 令牌，将自然语言需求精准路由为单工单（`single_ticket`）、拓扑并发 `Epic DAG`（统一集成分支 `super-work/epic/<id>` 或跨仓 `HandoverDigest` 释放屏障），或指标驱动的 `goal_campaign`（带单调回退与连续滞涨熔断）。
+### 3.3 富上下文 Smart Intake、只读探针与 PR/MR 全双工跟单
+实现于 [intake.ts](./packages/core/src/intake.ts)、[rich-context.ts](./packages/core/src/rich-context.ts)、[repo-context-resolver.ts](./packages/drivers/src/workspace/repo-context-resolver.ts)、[gh-cli-source.ts](./packages/drivers/src/sources/gh-cli-source.ts) 与 [gitlab-source.ts](./packages/drivers/src/sources/gitlab-source.ts)：
+- **富上下文与视觉自适应**：支持粘贴/上传截图（落盘 `<dataDir>/artifacts/context-uploads/`；`auto` 优先匹配视觉模型，显式纯文本模型自动调用合规白名单内视觉模型生成 `VisionDigest` 注入提示词）、`@文件/目录` 模糊检索并自动扩充 `Mandate.allowedPaths`，以及 GitHub / 私有 GitLab Issue·PR·MR URL 自动解析（`POST /api/context/resolve-link`）。
+- **多尺度路由与全双工 PR/MR 跟单**：两层只读代码探针配合 `POST /api/intake` 将需求路由为 `lean`/`standard` 单工单、`epic_dag` 或 `goal_campaign`；GitHub 与私有 GitLab 触发器同时采集顶层评论、行级 Diff 评审线程及失败 CI 日志尾部——自建 PR/MR 自动唤醒返修（上限 3 轮），外部人工 PR/MR 仅在显式 `@super-work` 时按需 `git fetch` 远端分支接管。
 
 ### 3.4 归一化 `WorkerDriver` 事件流、SSE 断线重放与实时纠偏
 实现于 [ports.ts](./packages/core/src/ports.ts)、[live-event-buffer.ts](./packages/server/src/live-event-buffer.ts) 与 [liveStream.ts](./packages/web/src/utils/liveStream.ts)：
@@ -162,9 +162,9 @@ stateDiagram-v2
 - **Watchdog 2.0**：L1 零成本探针监测流静默、连续同签名报错、Diff 往复振荡与空烧预算（检测到有效推进时自动延时并记录 `watchdog_extended`）；L2 语义诊断输出 `CONTINUE`、`INJECT_HINT`、`SWITCH_ENGINE` 或 `ESCALATE_HUMAN`。
 - **分级熔断冷却**：瞬时网络/进程异常冷却 `15 分钟`，确定性持久异常（`quota_exhausted`、`auth_invalid`、`model_unsupported`、`tier_ineligible`）熔断 `24 小时` 并自动切备选健康引擎接力。
 
-### 3.7 多层确定性门禁、风险评分、投机合并列车与 3-Way 冲突消解
-实现于 [risk.ts](./packages/core/src/risk.ts)、[merge-train.ts](./packages/core/src/merge-train.ts) 与 [conflict-resolver.ts](./packages/core/src/conflict-resolver.ts)：
-- **三层门禁与复用**：支持按 Diff 波及包精简校验的 `impact_scoped` 增量门禁（Rebase 树未变时触发 `gate_reused` 零重复耗时复用）、动态端口 `smokeCheck` 服务探针，以及零依赖 CDP 无头浏览器 + PNG 像素差异门禁。
+### 3.7 并发门禁+异构盲审、风险评分、投机合并列车与 3-Way 冲突消解
+实现于 [stage-concurrent-verify.ts](./packages/core/src/kernel/stage-concurrent-verify.ts)、[risk.ts](./packages/core/src/risk.ts)、[merge-train.ts](./packages/core/src/merge-train.ts) 与 [conflict-resolver.ts](./packages/core/src/conflict-resolver.ts)：
+- **并发门禁与盲审 + 三层校验**：当 `implement` 下一阶段为 `review` 时，`runImplementGateAndConcurrentReviewOp` 通过 `Promise.all` 并行跑确定性门禁与只读异构模型 Diff 盲审——双通过直接跃迁 `rebase`（跳过独立 `review` 轮次），门禁失败在 `350 ms` 宽限窗后立即 `abort` 在途盲审省 Token，双侧发现合并为单次返修指令；同时支持 `impact_scoped` 增量门禁（Rebase 树未变触发 `gate_reused`）、动态端口 `smokeCheck` 与零依赖 CDP 视觉回归门禁。
 - **风险评分与合并列车**：`evaluateTicketRisk`（`0–100`）配合 `AutonomyPreset` 决定自动放行或转入 `outbox_signoff`；`MergeTrain` 对单笔干净合入启用 `Smart-Bypass` 直通，多笔并发时在 `train-worktrees/` 内最多叠加 3 槽位投机验证并二分剔除失败项，同时保留每单独立 `--no-ff` Merge SHA 支持一键 `git revert -m 1`。
 
 ### 3.8 里程碑波次编排、直接无损 Squash 发版与 Boot Canary 自举重载
@@ -175,7 +175,7 @@ stateDiagram-v2
 
 ---
 
-## 4. 版本演进志（`v0.4` → `v1.8.5`）
+## 4. 版本演进志（`v0.4` → `v1.9.0`）
 
 - **`v0.4.0 – v0.9.0`（编排内核与生态奠基）**：落地双通道 `Transactional Outbox`（`--no-ff` 本地合入 + 一键 `git revert -m 1` 与 GitHub PR 自动返修）、`super-work.json` 工程契约、自进化 Playbook 与 FTS5 Casebook、定时巡航、Arena 双引擎竞速、自适应 Epic 重规划、OS Seatbelt/`bwrap` 硬沙箱、CDP 视觉门禁、阶段快照、交互式 DAG Studio、双向签名 Webhook 与零外部 SDK 原生 MCP 服务。
 - **`v1.0.0`（GA 模块化拆分与行级审查台）**：将内核子域拆分为 `packages/core/src/kernel/*` 协调器；上线 `0–100` `evaluateTicketRisk` 风险门禁、行级锚定审查工作台（`ticket_review_comments`）、3-Way 语义冲突消解器、`StageSpan` 耗时瀑布流、`SystemDoctor`、`VACUUM INTO` 热备与可组合任务蓝图。
@@ -192,3 +192,4 @@ stateDiagram-v2
 - **`v1.8.3`（可取消快捷模板、可视化实时执行流与直接自举发版）**：实现纯函数快捷胶囊状态机 `starterComposer`（二次点击取消/跨模板切换/清空）、服务端 `LiveEventBuffer` SSE 重连回放、结构化 `liveStream` 解析与首页/抽屉 `LiveExecutionFeed`（阶段感知状态徽标 + 抽屉顶部内嵌 `NeedsYouCard`）、路由与 Worker `git push` 副作用对齐、零工单直接发版里程碑、`POST /api/milestones/:id/cancel`、首页待发布卡片完整发版开关，以及 `direct_main` 回溯 `origin/<base>` 无损 Squash。
 - **`v1.8.4`（全权自动发版、图形化目录选择与远端推送后关单）**：新增本地仓库可视化目录选择器（`PathPickerField`）与远端仓库鉴权校验拉取（`RemoteRepoPanel`）、全权模式自动补丁发版协调器，以及严格绑定远端 `git push` 成功的自动关闭 Issue 闭环。
 - **`v1.8.5`（多项目指挥舱、12 款主流 CLI、自建私有 GitLab 与精益提速）**：上线多项目胶囊栏 `ProjectCapsuleBar`（`全部项目` 总览 + 按锁文件自动初始化 `node_modules`）、仓库感知快捷示例胶囊（`GET /api/repos/:id/starter-context`）、12 款内置主流编码 CLI（`claude`/`codex`/`opencode`/`gemini`/`dsh`/`grok`/`pi`/`qwen`/`aider`/`goose`/`kimi`/`cursor`）+ 自定义 `custom` CLI 模板、自建私有 GitLab 共享连接全生命周期（多级子组拉取、Issue 轮询、`POST /api/webhooks/gitlab`、提 MR 与推送后关单）、`lean` 精益提速流水线（`implement -> review -> rebase`）、SSE 重连与单调 `eventRevision` 状态同步修复，以及安全移除仓库 `DELETE /api/repos/:id`。
+- **`v1.9.0`（富上下文直投、门禁+盲审并发冲刺、按仓模型白名单与实战榜单、PR/MR 全双工跟单）**：上线全场景富上下文输入（`HeroComposer`、`DeepDiveDrawer` 纠偏栏与 `NeedsYouCard` 支持粘贴/拖拽截图、`@文件/目录` 模糊补全自动并入 `Mandate.allowedPaths`、GitHub/GitLab Issue·PR·MR URL 自动解析，配合多模态直通与纯文本模型自动视觉摘要降级）、二期极致提速（`implement` 确定性门禁与异构 Diff 盲审 `Promise.all` 并发执行 + 门禁失败 `350 ms` 快速熔断盲审省 Token + 双绿直通 `rebase`，以及单活跃仓 1 个 `warm-worktrees/<repoId>` 预热工作树 `< 100 ms` 秒级认领）、按仓模型角色覆盖 + 严格模型合规白名单硬围栏（`enforceModelAllowlist`）+ SQLite 引擎实战胜率榜单（`GET /api/system/leaderboard`，`>= 3` 次运行自适应加权选模），以及 GitHub 行级评审与私有 GitLab MR/Pipeline 全双工跟单（自建单自动闭环返修，外部人工 PR/MR 显式 `@super-work` 按需接管）。

@@ -3,6 +3,7 @@ import {
   heuristicDecomposeEpic,
   heuristicDistillPlaybookLesson,
   heuristicPlanRequirementIntake,
+  resolveEffectiveControlModelId,
 } from "@super-work/core";
 import type {
   CampaignDirection,
@@ -343,7 +344,15 @@ export function buildControlPlaneLLMFromSetup(config?: SystemSetupConfig | null)
 export class MutableControlPlaneLLM implements ControlPlaneLLM {
   private current: ControlPlaneLLM;
 
-  constructor(initial: ControlPlaneLLM) {
+  constructor(
+    initial: ControlPlaneLLM,
+    private readonly getSetup?: () =>
+      | Promise<SystemSetupConfig | null | undefined>
+      | SystemSetupConfig
+      | null
+      | undefined,
+    private readonly getRepoById?: (repoId: string) => Promise<RepoConfig | null>,
+  ) {
     this.current = initial;
   }
 
@@ -355,7 +364,20 @@ export class MutableControlPlaneLLM implements ControlPlaneLLM {
     this.current = next;
   }
 
-  triageTrigger(input: {
+  private async resolveForRepo(repo?: RepoConfig | null): Promise<ControlPlaneLLM> {
+    if (!repo || (!repo.controlModelId && !repo.enforceModelAllowlist)) {
+      return this.current;
+    }
+    const setup = await this.getSetup?.();
+    const effectiveId = resolveEffectiveControlModelId(repo, setup);
+    if (effectiveId === "heuristic") {
+      return new HeuristicControlLLM();
+    }
+    const profile = setup?.modelProfiles?.find((p) => p.id === effectiveId && p.enabled !== false);
+    return profile ? buildControlPlaneLLMFromProfile(profile) : new HeuristicControlLLM();
+  }
+
+  async triageTrigger(input: {
     repo: RepoConfig;
     trigger: Trigger;
     activeTickets: Ticket[];
@@ -366,10 +388,11 @@ export class MutableControlPlaneLLM implements ControlPlaneLLM {
     probeContext?: RepoProbeContextPack;
     probeExecutor?: RepoProbeExecutor;
   }): Promise<TriageProposal> {
-    return this.current.triageTrigger(input);
+    const delegate = await this.resolveForRepo(input.repo);
+    return delegate.triageTrigger(input);
   }
 
-  diagnoseWatchdog(input: {
+  async diagnoseWatchdog(input: {
     ticket: Ticket;
     stageRun: StageRun;
     signal: WatchdogSignal;
@@ -378,10 +401,14 @@ export class MutableControlPlaneLLM implements ControlPlaneLLM {
     probeContext?: RepoProbeContextPack;
     probeExecutor?: RepoProbeExecutor;
   }): Promise<WatchdogDecision> {
-    return this.current.diagnoseWatchdog(input);
+    const repo = this.getRepoById
+      ? await this.getRepoById(input.ticket.repoId).catch(() => null)
+      : null;
+    const delegate = await this.resolveForRepo(repo);
+    return delegate.diagnoseWatchdog(input);
   }
 
-  planEpicDecomposition(input: {
+  async planEpicDecomposition(input: {
     repo: RepoConfig;
     title: string;
     description: string;
@@ -393,13 +420,14 @@ export class MutableControlPlaneLLM implements ControlPlaneLLM {
     probeContext?: RepoProbeContextPack;
     probeExecutor?: RepoProbeExecutor;
   }): Promise<EpicDecompositionPlan> {
-    if (this.current.planEpicDecomposition) {
-      return this.current.planEpicDecomposition(input);
+    const delegate = await this.resolveForRepo(input.repo);
+    if (delegate.planEpicDecomposition) {
+      return delegate.planEpicDecomposition(input);
     }
-    return Promise.resolve(heuristicDecomposeEpic(input));
+    return heuristicDecomposeEpic(input);
   }
 
-  distillPlaybookLesson(input: {
+  async distillPlaybookLesson(input: {
     repo: RepoConfig;
     ticket: Ticket;
     failureKind: "verification" | "smoke" | "review";
@@ -407,21 +435,20 @@ export class MutableControlPlaneLLM implements ControlPlaneLLM {
     fixSummary: string;
     changedFiles: string[];
   }): Promise<{ rule: string; scopePaths: string[] } | null> {
-    if (this.current.distillPlaybookLesson) {
-      return this.current.distillPlaybookLesson(input);
+    const delegate = await this.resolveForRepo(input.repo);
+    if (delegate.distillPlaybookLesson) {
+      return delegate.distillPlaybookLesson(input);
     }
-    return Promise.resolve(
-      heuristicDistillPlaybookLesson({
-        failureKind: input.failureKind,
-        failureSummary: input.failureSummary,
-        fixSummary: input.fixSummary,
-        changedFiles: input.changedFiles,
-        allowedPaths: input.ticket.mandate.allowedPaths,
-      }),
-    );
+    return heuristicDistillPlaybookLesson({
+      failureKind: input.failureKind,
+      failureSummary: input.failureSummary,
+      fixSummary: input.fixSummary,
+      changedFiles: input.changedFiles,
+      allowedPaths: input.ticket.mandate.allowedPaths,
+    });
   }
 
-  distillHandoverDigest(input: {
+  async distillHandoverDigest(input: {
     repo: RepoConfig;
     ticket: Ticket;
     changedFiles: string[];
@@ -430,13 +457,14 @@ export class MutableControlPlaneLLM implements ControlPlaneLLM {
     diffExcerpt: string;
     stageSummary: string;
   }): Promise<{ summary: string; exportedSymbols?: string[]; contractSnippets?: string[] } | null> {
-    if (this.current.distillHandoverDigest) {
-      return this.current.distillHandoverDigest(input);
+    const delegate = await this.resolveForRepo(input.repo);
+    if (delegate.distillHandoverDigest) {
+      return delegate.distillHandoverDigest(input);
     }
-    return Promise.resolve(null);
+    return null;
   }
 
-  clarifySpec(input: {
+  async clarifySpec(input: {
     repo: RepoConfig;
     title: string;
     description: string;
@@ -448,10 +476,11 @@ export class MutableControlPlaneLLM implements ControlPlaneLLM {
     probeContext?: RepoProbeContextPack;
     probeExecutor?: RepoProbeExecutor;
   }): Promise<SpecClarificationResult> {
-    if (this.current.clarifySpec) {
-      return this.current.clarifySpec(input);
+    const delegate = await this.resolveForRepo(input.repo);
+    if (delegate.clarifySpec) {
+      return delegate.clarifySpec(input);
     }
-    return Promise.resolve(buildHeuristicSpecClarification(input));
+    return buildHeuristicSpecClarification(input);
   }
 
   answerChiefQuestion(input: {
@@ -469,7 +498,7 @@ export class MutableControlPlaneLLM implements ControlPlaneLLM {
     });
   }
 
-  planRequirementIntake(input: {
+  async planRequirementIntake(input: {
     repo: RepoConfig;
     title: string;
     requirement: string;
@@ -489,10 +518,11 @@ export class MutableControlPlaneLLM implements ControlPlaneLLM {
       metricRegex?: string;
     };
   }): Promise<RequirementIntakePlan> {
-    if (this.current.planRequirementIntake) {
-      return this.current.planRequirementIntake(input);
+    const delegate = await this.resolveForRepo(input.repo);
+    if (delegate.planRequirementIntake) {
+      return delegate.planRequirementIntake(input);
     }
-    return Promise.resolve(heuristicPlanRequirementIntake(input));
+    return heuristicPlanRequirementIntake(input);
   }
 }
 

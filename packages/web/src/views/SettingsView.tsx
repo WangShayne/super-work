@@ -4,6 +4,7 @@ import { api } from "../api.ts";
 import type { EngineRoomTarget } from "../components/EngineRoomPanel.tsx";
 import { GitLabConnectionsCard } from "../components/setup/GitLabConnectionsCard.tsx";
 import { ModelRegistryStudio } from "../components/setup/ModelRegistryStudio.tsx";
+import { RepoModelPolicyCard } from "../components/setup/RepoModelPolicyCard.tsx";
 import { useI18n, type TranslationKey } from "../i18n.tsx";
 import type {
   AutonomyPreset,
@@ -368,7 +369,16 @@ export function SettingsView({
         </div>
       </Card>
 
-      {/* 4. Models & Roles (unified Model Pool + Role Binding) */}
+      {/* 3.5 Per-Repo Model Policy & Compliance Allowlist */}
+      {setupStatus && (
+        <RepoModelPolicyCard
+          repo={repo}
+          setupStatus={setupStatus}
+          onPatchRepo={onPatchRepo}
+        />
+      )}
+
+      {/* 4. Models & Roles (unified Global Model Pool + Role Binding + Leaderboard) */}
       <Card title={t("settings.models.title")}>
         {setupStatus ? (
           <ModelRegistryStudio

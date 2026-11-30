@@ -696,6 +696,9 @@ export class SuperWorkKernel {
       arenaWinnerId?: string;
       selectedOption?: string;
       milestoneRelease?: ReleaseMilestoneOptions;
+      attachments?: import("./types.ts").ContextImageAttachment[];
+      resolvedLinks?: import("./types.ts").ResolvedExternalLink[];
+      mentionedPaths?: string[];
     },
   ): Promise<{ item: InboxItem; ticket: Ticket }> {
     return resolveInboxItemOp(this.coordinatorCtx(), inboxId, decision, note, options);

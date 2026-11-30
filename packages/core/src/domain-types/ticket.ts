@@ -135,6 +135,33 @@ export interface LastFullVerificationSnapshot {
   verifiedAt: string;
 }
 
+export interface ContextImageAttachment {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  byteSize: number;
+  /** Server-side path under `<dataDir>/artifacts/context_uploads/...` (read-only inside sandbox). */
+  storagePath?: string;
+  /** High-density visual summary generated when the target worker is text-only. */
+  visionDigest?: string;
+  createdAt: string;
+}
+
+export interface ResolvedExternalLink {
+  url: string;
+  provider: "github" | "gitlab";
+  kind: "issue" | "pr" | "mr";
+  repoPath: string;
+  number: number;
+  title: string;
+  state?: string;
+  author?: string;
+  bodyExcerpt: string;
+  commentsSummary?: string;
+  branchName?: string;
+  resolvedAt: string;
+}
+
 export interface InlineMemory {
   goal: string;
   acceptanceCriteria: string[];
@@ -143,6 +170,10 @@ export interface InlineMemory {
   stageNotes: InlineStageNote[];
   threadUpdates: ThreadUpdate[];
   activeHint?: string;
+  /** v1.9.0 Rich context attachments, resolved external Issue/PR/MR links, and @file mentions. */
+  attachments?: ContextImageAttachment[];
+  resolvedLinks?: ResolvedExternalLink[];
+  mentionedPaths?: string[];
 }
 
 export interface Ticket {
@@ -288,6 +319,9 @@ export interface SteerTicketInput {
   instruction: string;
   preferredEngine?: EnginePreference;
   preferredModelId?: string;
+  attachments?: ContextImageAttachment[];
+  resolvedLinks?: ResolvedExternalLink[];
+  mentionedPaths?: string[];
 }
 
 export interface FileSymbolEntry {

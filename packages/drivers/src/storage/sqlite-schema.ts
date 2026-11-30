@@ -489,6 +489,9 @@ export function initializeSqliteSchema(db: Database): void {
   ensureColumn(db, existingRepoCols, "repos", "autonomy_preset", "TEXT");
   ensureColumn(db, existingRepoCols, "repos", "gitlab_project_path", "TEXT");
   ensureColumn(db, existingRepoCols, "repos", "gitlab_host_url", "TEXT");
+  ensureColumn(db, existingRepoCols, "repos", "control_model_id", "TEXT");
+  ensureColumn(db, existingRepoCols, "repos", "enforce_model_allowlist", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, existingRepoCols, "repos", "allowed_model_ids_json", "TEXT");
 
   const ticketCols = db.query("PRAGMA table_info(tickets)").all() as Array<{ name: string }>;
   const existingCols = new Set(ticketCols.map((c) => c.name));

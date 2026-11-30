@@ -61,8 +61,39 @@ export interface ModelProfile {
   apiKey?: string;
   /** When false the profile is excluded from Worker 'auto' routing but stays usable as controlModelId. */
   workerAutoPool: boolean;
+  /** Optional explicit override indicating whether this profile natively accepts image inputs. */
+  supportsVision?: boolean;
   enabled: boolean;
   builtinCli?: boolean;
+}
+
+/** v1.9.0 Empirical execution & quality metrics per ModelProfile (aggregated from SQLite stage_runs & tickets). */
+export interface ModelEmpiricalStats {
+  profileId: string;
+  profileName: string;
+  engine: WorkerEngineId;
+  kind: ModelProfileKind;
+  implementRuns: number;
+  implementCompleted: number;
+  firstPassCount: number;
+  /** 0..1 ratio of implement stage completions that succeeded on attempt #1 without retries. */
+  firstPassRate: number;
+  reviewRuns: number;
+  reviewApprovedCount: number;
+  /** 0..1 ratio of review stage runs that completed with approval. */
+  reviewPassRate: number;
+  deliveredTickets: number;
+  revertedTickets: number;
+  /** 0..1 ratio of delivered tickets later reverted. */
+  revertRate: number;
+  avgDurationMs: number;
+  avgCostUsd: number;
+  totalCostUsd: number;
+  /** Composite score 0..100 used for leaderboard ranking and auto-pool selection. */
+  compositeScore: number;
+  /** True when implementRuns < 3 (cold-start exploration protection active). */
+  coldStart: boolean;
+  lastUsedAt?: string;
 }
 
 /** v1.8.2 one entry from an upstream `/models` | `/model` listing. */

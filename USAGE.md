@@ -4,7 +4,7 @@
 
 # `super-work` Usage Guide
 
-This guide walks you through first-run onboarding, configuring the Dual-Harness Model Pool, navigating the Web Command Center & CLI, and running day-to-day autonomous engineering and release workflows (`v1.8.3`).
+This guide walks you through first-run onboarding, configuring the Dual-Harness Model Pool & per-repo compliance policies, using Rich-Context Web Command Center workflows, and running multi-project autonomous engineering and release publishing (`v1.9.0`).
 
 ---
 
@@ -64,7 +64,7 @@ Right below the requirement input, pick how much authority `super-work` exercise
 Open **Settings → Models & Roles** to manage the unified peer **Model Pool**.
 
 `super-work` wraps one deterministic **Outer Governance Harness** (isolated worktree, Mandate, gates, cross-review, Outbox) around two pluggable **Inner Harnesses**:
-- **Native CLI Harness** (`claude` / `codex` / `opencode` / `gemini`): Reuses your flat-rate local subscription and co-trained coding tools.
+- **Native CLI Harness** (12 built-in coding CLIs: `claude` / `codex` / `opencode` / `gemini` / `dsh` / `grok` / `pi` / `qwen` / `aider` / `goose` / `kimi` / `cursor` + `custom` CLI template): Reuses your local subscription and co-trained coding tools.
 - **Built-in API Harness** (`DeepSeek` / `OpenAI-compatible` / `Anthropic-compatible` / `Local Ollama`): Calls HTTP directly with a lightweight worktree-jailed tool loop.
 
 ### 1. Assign the Three Roles (or Click a Smart Recipe)
@@ -86,15 +86,20 @@ At the top of **Models & Roles**:
 3. For CLI profiles, expand **Advanced: custom relay gateway** if you want per-invocation `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` / `GOOGLE_GEMINI_BASE_URL` + relay key injection without modifying your local `~/.claude` or `~/.codex` files (**Fetch relay models** works here too).
 4. Click **Test Connection** (`POST /api/setup/test-model`) to verify latency, then **Save Model**. Toggle **Allow auto-rotation** on any card to include/exclude it from `Auto` mode without restricting manual selection.
 
+### 3. Empirical Leaderboard & Per-Repo Compliance Lock (`v1.9.0`)
+- **Engine Empirical Leaderboard**: Inside **Models & Roles**, toggle between `All Projects` and `Current Repo` to inspect real first-pass gate rates, average duration, average cost, and breaker trips (`>= 3` runs automatically weight `Auto` selection; `< 3` runs keep neutral cold-start protection).
+- **Per-Repo Model Policy & Allowlist Fence**: Under **Settings → Per-Repo Model Policy & Compliance Fence**, override Control / Implement / Review models per repo (inheriting global by default) and optionally turn on **Strictly lock allowed model allowlist** so private/commercial repos never touch unapproved models across triage, coding, review, vision digest, or fallback.
+
 ---
 
 ## 3. Web Command Center Tour
 
-The UI is organized around a single **HeaderBar** (`v1.8.3` badge + Live Health Dot · **Home / History / Settings** tabs · `⌘K` Chief-of-Staff · `ZH / EN` switch) and three workspaces:
+The UI is organized around a single **HeaderBar** (`v1.9.0` badge + Live Health Dot · **Home / History / Settings** tabs · `⌘K` Chief-of-Staff · `ZH / EN` switch), the **Multi-Project Capsule Bar** (`All Projects` + instant repo switching), and three workspaces:
 
 ### 1. Home
-- **Hero Composer**:
-  - **Starter Chips** (`Fix a bug`, `Build a feature`, `Safe refactor`, `Cut a release`): Stay visible after selection (`aria-pressed` + `×`). Click the active chip again or click **Clear** to cancel and reset scaffold/release state; switch directly between chips at any time; your custom typed text and custom Options are preserved.
+- **Hero Composer (Rich Context Intake)**:
+  - **Screenshots, `@file` Picker & External Links**: Paste (`⌘V`), drag-and-drop, or upload UI screenshots (vision-capable models read images natively; text-only models automatically invoke an allowlist-safe vision digest); type `@` to fuzzy-pick repository files or folders (automatically added to `Mandate.allowedPaths`); paste GitHub or private GitLab Issue / PR / MR URLs to auto-resolve structured context.
+  - **Starter Chips & Repo-Derived Examples** (`Fix a bug`, `Build a feature`, `Safe refactor`, `Cut a release`): Surface live project-derived example pills; click the active chip again or click **Clear** to reset scaffold/release state while preserving custom edits.
   - **Options (`▾`)**: Toggle *Release Milestone mode*, specify `allowedPaths` (`scope:<glob>`), pin a `ModelProfile` for this run, or cap budget (`$`).
   - **Preview Plan** vs **Run** (`⌘⏎` / `Ctrl+Enter`): Inspect the predicted route (`Single Task`, `Multi-Step Plan`, or `Optimization Loop`) before dispatching.
 - **Needs You**: Groups pending human decisions into **Approve** (outbox sign-off, plan approval, observe proposal, milestone ready, arena tie-break), **Answer** (worker clarification, epic re-plan), and **Unblock** (mandate violation, watchdog escalation, merge conflict, budget cap, PR follow-up, paused campaign), with multi-select batch actions.
@@ -118,22 +123,24 @@ Click any mission row to open the slide-over inspection cockpit:
 
 ## 4. Everyday Autonomous Workflows
 
-### Pipeline Templates
+### Pipeline Templates & Concurrent Gate+Review Speedup
 
 | Template | Stages | Human Gates | Typical Use Case |
 | :--- | :--- | :--- | :--- |
 | `fast` | `implement` → `rebase` | Blockers / policy only | Focused bug fixes, small UI/config/docs updates |
-| `standard` | `plan` → `implement` → `review` → `rebase` | Risk gate / blockers | Everyday features with heterogeneous cross-review |
-| `strict` | `plan` → `implement` → `review` → `rebase` | Mandatory `Plan Approval` + `Outbox Signoff` | Auth, billing, schema migrations, core contracts |
+| `lean` | `implement` + concurrent `review` → `rebase` | Risk gate / blockers | Well-scoped tasks (skips separate `plan` & serial `review` turns) |
+| `standard` | `plan` → `implement` + concurrent `review` → `rebase` | Risk gate / blockers | Multi-file features (parallel gate + heterogeneous diff review with fast-fail abort) |
+| `strict` | `plan` → `implement` + concurrent `review` → `rebase` | Mandatory `Plan Approval` + `Outbox Signoff` | Auth, billing, schema migrations, core contracts |
 
 ### Workflow A — Single Ticket, Multi-Subtask Epic DAG, or Goal Campaign
-- **Implicit Smart Intake**: Drop a requirement into the Hero Composer or `super-work do "..."`. Single-module work becomes a `single_ticket`; multi-module or multi-repo work decomposes into a concurrent `epic_dag` (merging cleanly onto `super-work/epic/<id>` with one consolidated verification gate); prompts with an executable metric (`metric: \`bun run bench\` target: 120`) launch an iterative `goal_campaign` with automatic regression rollback.
+- **Implicit Smart Intake**: Drop a requirement into the Hero Composer or `super-work do "..."`. Single-module work becomes a `single_ticket` (claiming a pre-warmed worktree in `< 100ms`); multi-module or multi-repo work decomposes into a concurrent `epic_dag` (merging cleanly onto `super-work/epic/<id>` with one consolidated verification gate); prompts with an executable metric (`metric: \`bun run bench\` target: 120`) launch an iterative `goal_campaign` with automatic regression rollback.
 - **Pre-Flight Spec Clarification**: For ambiguous tasks, run `super-work dispatch "..." --clarify` (or `POST /api/specs/clarify`) to inspect 1-hop / 2+ hop symbol impact radius and answer structured pre-flight questions before coding begins.
 - **Red-Green TDD Guard (`--tdd`)**: Inserts a `spec_test` stage before `implement` that writes failing tests first and locks those test files read-only inside the OS sandbox (`lockedTestPaths`) so the implementation worker cannot weaken or delete tests to pass.
 
-### Workflow B — GitHub Issues, PR Review & CI Auto-Followup
-- Bind `githubRepo` (`owner/repo`) in Repository Settings (or configure inbound `POST /api/webhooks/github` with `GITHUB_WEBHOOK_SECRET`).
-- When an open PR created by `super-work` receives human review comments or failing GitHub Actions checks (`gh run view --log-failed`), `super-work` ignores its own `[super-work]` comments, wakes up the existing branch, fixes and verifies locally, pushes incremental commits to the same PR, and replies (capped at 3 rounds).
+### Workflow B — GitHub PR & Self-Hosted GitLab MR Full-Duplex Follow-Up
+- Bind `githubRepo` (`owner/repo`) or a shared private GitLab connection (`gitlabProjectPath`) in Repository Settings (or configure inbound `POST /api/webhooks/github` and `POST /api/webhooks/gitlab`).
+- **Auto-Followup on `super-work` PRs/MRs**: When an open PR/MR created by `super-work` receives top-level notes, inline diff review comments, or failing CI job logs, `super-work` ignores its own `[super-work]` notes, wakes up the branch, verifies locally, and pushes incremental fixes (up to 3 rounds).
+- **On-Demand `@super-work` Takeover on External PRs/MRs**: Human-authored external PRs/MRs are never touched uninvited — mentioning `@super-work` in a comment fetches the remote source branch on demand, applies & verifies the requested changes, and pushes updates back.
 
 ### Workflow C — Handling Scope Guardrails & Merge Conflicts Without Lost Work
 - **Mandate Expansion**: Touches to `.env*`, `*.pem`, `*.key`, or `super-work.json` are reverted immediately. If a worker edits an ordinary file outside `allowedPaths`, those edits remain safely staged in the worktree and raise a `MANDATE VIOLATION` card — click **Expand Mandate & Continue** to widen the scope and run verification without re-running the LLM turn.
@@ -147,7 +154,7 @@ Click any mission row to open the slide-over inspection cockpit:
 
 ### Mode A — Direct Release (Code Already Merged on `main`)
 When your features and fixes are already merged onto `main` and you want `super-work` to consolidate commits, bump versions, create an annotated Git tag, and push to `origin`:
-1. On **Home**, click the **Cut a release** (`发布版本`) chip, enter the target version (e.g. `v1.8.3`) and optional title, and **leave the text box blank** (or write release housekeeping notes like `"consolidate commits, tag v1.8.3 and push"`), then click **Create Release Milestone**.
+1. On **Home**, click the **Cut a release** (`发布版本`) chip, enter the target version (e.g. `v1.9.0`) and optional title, and **leave the text box blank** (or write release housekeeping notes like `"consolidate commits, tag v1.9.0 and push"`), then click **Create Release Milestone**.
 2. Because no coding worker turn is needed, `super-work` immediately places a **`Milestone Ready`** card under **Needs You** on Home.
 3. Review the synthesized EN/ZH Release Notes (`Technical details ▾`), confirm the inline options:
    - **Bump `package.json` versions** (updates root + `packages/*/package.json` if needed)
@@ -155,7 +162,7 @@ When your features and fixes are already merged onto `main` and you want `super-
    - **Create Git tag** (`vX.Y.Z` annotated tag; fails fast before mutating history if the tag already exists)
    - **Push to remote** (`git push origin <baseBranch>` + tag)
    - **Create GitHub Release** (requires authenticated `gh` + tag + push)
-   - Optional custom release commit message (e.g. `feat: release v1.8.3`)
+   - Optional custom release commit message (e.g. `feat: release v1.9.0`)
 4. Click **Release** (`执行发布`) — or click **Reject** (`POST /api/milestones/:id/cancel`) to cancel the milestone cleanly.
 
 ### Mode B — Multi-Requirement Backlog Waves

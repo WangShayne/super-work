@@ -16,9 +16,12 @@ export async function handleImplementGateFailureOp(
     changedFiles: string[];
     diffText: string;
     verificationArtifacts: Awaited<ReturnType<typeof runRepoVerificationGateOp>>["artifacts"];
+    extraFeedback?: string;
+    extraCostUsd?: number;
   },
 ): Promise<void> {
-  const { gate, worktreePath, changedFiles, diffText, verificationArtifacts } = input;
+  const { gate, worktreePath, changedFiles, diffText, verificationArtifacts, extraFeedback } = input;
+  const extraCost = input.extraCostUsd ?? 0;
   const {
     ticket,
     repo,
@@ -76,18 +79,25 @@ export async function handleImplementGateFailureOp(
   const updatedFailSessions = discoveredSessionId
     ? { ...ticket.nativeSessions, [driverEngine]: discoveredSessionId }
     : ticket.nativeSessions;
+  const combinedHint = [
+    `Deterministic verification failed (${gate.result?.failedCommand ?? "checks"}). Fix the errors and verify locally:\n${failedSummary}`,
+    extraFeedback ? `\nConcurrent blind review also reported blocking findings — fix these in the same pass:\n${extraFeedback}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
   const updatedFailMemory = {
     ...ticket.inlineMemory,
     stageNotes: [...ticket.inlineMemory.stageNotes, failNote],
-    activeHint: `Deterministic verification failed (${gate.result?.failedCommand ?? "checks"}). Fix the errors and verify locally:\n${failedSummary}`,
+    activeHint: combinedHint,
   };
+  const totalStageCost = stageCostUsd + extraCost;
 
   if (ticket.stageRetries < ticket.mandate.maxStageRetries) {
     const retrying: Ticket = {
       ...ticket,
       status: "queued",
       stageRetries: ticket.stageRetries + 1,
-      costUsd: ticket.costUsd + stageCostUsd,
+      costUsd: ticket.costUsd + totalStageCost,
       nativeSessions: updatedFailSessions,
       activeEngine: driverEngine,
       inlineMemory: updatedFailMemory,
@@ -109,10 +119,11 @@ export async function handleImplementGateFailureOp(
         ...ticket,
         status: "queued",
         stageRetries: 0,
-        costUsd: ticket.costUsd + stageCostUsd,
+        costUsd: ticket.costUsd + totalStageCost,
         nativeSessions: updatedFailSessions,
         failedEngines: nextFailed,
         activeEngine: fallbackEngine,
+        activeModelId: repo.enforceModelAllowlist ? undefined : ticket.activeModelId,
         inlineMemory: {
           ...updatedFailMemory,
           activeHint: `[Engine Fallback: ${driverEngine} -> ${fallbackEngine}] ${driverEngine} exhausted retries on verification gate (${gate.result?.failedCommand ?? "checks"}). Preserved worktree changes; fix and pass verification:\n${failedSummary}`,
@@ -126,7 +137,7 @@ export async function handleImplementGateFailureOp(
         ctx,
         {
           ...ticket,
-          costUsd: ticket.costUsd + stageCostUsd,
+          costUsd: ticket.costUsd + totalStageCost,
           nativeSessions: updatedFailSessions,
           failedEngines: nextFailed,
           inlineMemory: updatedFailMemory,
@@ -138,7 +149,7 @@ export async function handleImplementGateFailureOp(
       await ctx.escalateTicket(
         {
           ...ticket,
-          costUsd: ticket.costUsd + stageCostUsd,
+          costUsd: ticket.costUsd + totalStageCost,
           nativeSessions: updatedFailSessions,
           failedEngines: nextFailed,
           inlineMemory: updatedFailMemory,

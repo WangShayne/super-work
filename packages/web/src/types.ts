@@ -59,6 +59,9 @@ export type {
   RepoStarterExample,
   RepoStarterContext,
   Mandate,
+  ContextImageAttachment,
+  ResolvedExternalLink,
+  ModelEmpiricalStats,
   InlineStageNote,
   InlineMemory,
   RefactorGuardConfig,
@@ -325,4 +328,10 @@ export interface CreateMilestoneInput {
   maxBudgetUsdPerItem?: number;
   integrationMode?: MilestoneIntegrationMode;
   preferredRoute?: "auto" | "single_ticket";
+}
+
+export interface RepoFileMatchItem {
+  path: string;
+  kind: "file" | "dir";
+  score: number;
 }

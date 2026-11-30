@@ -3,7 +3,7 @@ import type { EpicDecompositionPlan } from "./epic.ts";
 import type { EpicDeliveryMode, PipelineTemplateId } from "./pipeline.ts";
 import type { ControlProbeStep } from "./probe.ts";
 import type { DeliveryGatePolicy, RefactorGuardConfig } from "./review.ts";
-import type { Ticket } from "./ticket.ts";
+import type { ContextImageAttachment, ResolvedExternalLink, Ticket } from "./ticket.ts";
 
 export type RoutineScheduleKind = "interval" | "cron";
 
@@ -233,6 +233,10 @@ export interface RequirementIntakeInput {
   targetValue?: number;
   modelOverride?: string;
   effortOverride?: ReasoningEffort;
+  /** v1.9.0 Rich context inputs from HeroComposer / CLI / MCP. */
+  attachments?: ContextImageAttachment[];
+  resolvedLinks?: ResolvedExternalLink[];
+  mentionedPaths?: string[];
 }
 
 export interface RequirementIntakeSingleSpec {

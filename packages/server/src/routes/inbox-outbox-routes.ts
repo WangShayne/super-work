@@ -1,4 +1,13 @@
-import type { InboxItemKind, InboxItemStatus, OutboxStatus } from "@super-work/core";
+import { normalizeSystemSetupConfig } from "@super-work/core";
+import type {
+  ContextImageAttachment,
+  InboxItemKind,
+  InboxItemStatus,
+  OutboxStatus,
+  ResolvedExternalLink,
+  SystemSetupConfig,
+} from "@super-work/core";
+import { enrichAttachmentsWithVisionDigest } from "@super-work/drivers";
 import type { ServerRouteContext } from "./context.ts";
 
 export function registerInboxOutboxRoutes(ctx: ServerRouteContext): void {
@@ -23,6 +32,9 @@ export function registerInboxOutboxRoutes(ctx: ServerRouteContext): void {
       saveToPlaybook?: boolean;
       arenaWinnerId?: string;
       selectedOption?: string;
+      attachments?: ContextImageAttachment[];
+      resolvedLinks?: ResolvedExternalLink[];
+      mentionedPaths?: string[];
       milestoneRelease?: {
         bumpVersion?: boolean;
         createTag?: boolean;
@@ -35,6 +47,20 @@ export function registerInboxOutboxRoutes(ctx: ServerRouteContext): void {
     if (body.decision !== "approved" && body.decision !== "rejected") {
       return c.json({ error: "decision must be 'approved' or 'rejected'" }, 400);
     }
+    let enrichedAttachments = Array.isArray(body.attachments) ? body.attachments : undefined;
+    if (enrichedAttachments && enrichedAttachments.length > 0) {
+      const item = await stateStore.getInboxItem(id);
+      const [repo, savedSetup] = await Promise.all([
+        item ? stateStore.getRepo(item.repoId) : Promise.resolve(null),
+        stateStore.getSystemSetting<SystemSetupConfig>("setup_config"),
+      ]);
+      enrichedAttachments = await enrichAttachmentsWithVisionDigest({
+        attachments: enrichedAttachments,
+        setupConfig: normalizeSystemSetupConfig(savedSetup),
+        repo,
+        userPrompt: body.note,
+      });
+    }
     const result = await kernel.resolveInboxItem(id, body.decision, body.note, {
       milestoneRelease: body.milestoneRelease,
       deliveryAction: body.deliveryAction,
@@ -43,6 +69,9 @@ export function registerInboxOutboxRoutes(ctx: ServerRouteContext): void {
       saveToPlaybook: body.saveToPlaybook,
       arenaWinnerId: body.arenaWinnerId,
       selectedOption: body.selectedOption,
+      attachments: enrichedAttachments,
+      resolvedLinks: Array.isArray(body.resolvedLinks) ? body.resolvedLinks : undefined,
+      mentionedPaths: Array.isArray(body.mentionedPaths) ? body.mentionedPaths : undefined,
     });
     void kernel.tick();
     void kernel.flushOutbox();

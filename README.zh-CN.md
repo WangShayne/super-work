@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v1.8.5-6366F1?style=flat-square" alt="Version v1.8.5" />
+  <img src="https://img.shields.io/badge/version-v1.9.0-6366F1?style=flat-square" alt="Version v1.9.0" />
   <img src="https://img.shields.io/badge/runtime-Bun_%3E%3D_1.3-18181B?style=flat-square&logo=bun" alt="Bun >= 1.3" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript Strict" />
   <img src="https://img.shields.io/badge/MCP-27_Tools-10B981?style=flat-square" alt="MCP 27 Tools" />
@@ -30,11 +30,11 @@
 
 | 维度 | 传统多终端手动盯盘 | `super-work` 受治理的超级智能体自治 |
 | :--- | :--- | :--- |
-| **工作区安全** | Agent 直接改动当前目录，多任务互相覆盖污染 | 每单独立 `git worktree` + 不可变 `Mandate` + macOS Seatbelt / Linux `bwrap` 原生沙箱 |
-| **模型与成本策略** | 绑定单一 CLI 订阅或单一 API 工具 | **双轨平级模型池**：按角色自由混搭原厂包月 CLI（`claude`/`codex`/`opencode`/`gemini`）与直连 API（`DeepSeek`/`OpenAI`/`Anthropic`/`Ollama`） |
-| **质量把关** | 依赖模型口头声称“测试已通过” | 宿主确定性门禁（增量影响面测试、`$PORT` 动态冒烟、CDP 无头浏览器与像素级视觉对比）+ 异构模型交叉盲审 |
-| **注意力消耗** | 频繁切屏喂上下文、翻看原始 JSON/SSE 报文 | 语义化实时执行动态流 + 高信噪比 **「需要你处理」** 收件箱（`批准` · `回答` · `解除阻塞`） |
-| **交付与回滚** | 手工切分支合并或高风险直接 `git push` | 风险评分 **事务发件箱（Outbox）**、**并行投机合并列车**、一键无损 **里程碑 Squash/打 Tag/推送** 与 **一键安全 Revert** |
+| **工作区安全** | Agent 直接改动当前目录，多任务互相覆盖污染 | 预热 `git worktree` 热备池（`< 100ms` 认领）+ 不可变 `Mandate` + macOS Seatbelt / Linux `bwrap` 原生沙箱 |
+| **模型与成本策略** | 绑定单一 CLI 订阅或单一 API 工具 | **双轨平级模型池 + 按仓合规锁**：12 款主流 CLI + 直连 API 自由混搭，支持按仓模型覆盖、白名单硬围栏与实战胜率榜单自适应选模 |
+| **质量把关** | 依赖模型口头声称“测试已通过” | **门禁 + 异构盲审并发冲刺**（门禁失败毫秒级熔断省 Token）+ 增量测试、`$PORT` 冒烟与 CDP 视觉回归 |
+| **注意力消耗** | 频繁切屏喂上下文、翻看原始 JSON/SSE 报文 | **富上下文直投**（粘贴截图、`@文件` 补全、Issue/PR/MR 链接自动解析）+ 语义化实时流 + **「需要你处理」** 收件箱 |
+| **交付与回滚** | 手工切分支合并或高风险直接 `git push` | 风险评分 **Outbox**、**并行投机合并列车**、**GitHub PR / 私有 GitLab MR 全双工跟单**、无损 **Squash 发版** 与 **一键 Revert** |
 
 ---
 
@@ -121,28 +121,28 @@ super-work do "为运行摘要新增 CSV 导出支持" --milestone v1.9.0
 
 ## 六大核心能力
 
-### 1. 消费级简洁首页，专业级可折叠引擎室
+### 1. 消费级简洁首页，富上下文多项目指挥舱
 - **首页工作台（Home）**：
-  - **Hero Composer**：自然语言智能直投，常驻可切换/可二次点击取消的快捷模板胶囊（`修复 Bug` · `构建功能` · `安全重构` · `发布版本` + 一键 `取消 / 清空`），支持 `scope:<glob>` 范围标记与 `受控 / 智能 / 全权` 自治等级拨盘。
-  - **需要你处理（Needs You）**：所有人工介入统一收敛为 **批准（Approve）**、**回答（Answer）**、**解除阻塞（Unblock）** 三类动作，支持低风险一键批量签批。
-  - **进行中的工作与 SSE 断线重放**：运行中任务卡片直接展示实时跳秒计时器、结构化工具/思考/门禁动作标题与行内可展开 **「实况 (n)」** 面板；服务端内置环形事件回放缓冲（`GET /api/events`），中途刷新或新开页面不丢进度、无需翻看原始 SSE JSON。
-- **详情抽屉（DeepDive Drawer）**：顶部内嵌待拍板交互卡片与阶段感知状态徽标（`实时推送中` / `等待你拍板` / `执行已结束`），支持按 `全部 / 工具 / 思考 / 阶段门禁` 过滤轨迹、文件级 Diff Studio + 行级审查篮（Review Basket）、隐藏 Ref 检查点时间旅行、实时工作树预览与底部常驻 **Live Steer** 实时纠偏栏。
-- **历史与可折叠引擎室（Engine Room）**：发布与工单时间线、交互式泳道/SVG **DAG Studio**、5 项精要设置、`⌘K` **幕僚长只读探针问答**，以及收纳契约门禁、经验/判例库、巡航/战役、工作树/合并列车、飞行记录仪与 System Doctor 的开发者引擎室。
+  - **富上下文 Hero Composer**：支持粘贴/拖拽/上传 UI 截图（视觉模型原生直读，纯文本模型自动触发视觉摘要降级）、`@` 符号仓库文件/目录模糊补全（自动并入 `Mandate.allowedPaths`）、粘贴 GitHub / 私有 GitLab Issue·PR·MR 链接自动抓取结构化上下文，配合仓库感知快捷示例胶囊与 `受控 / 智能 / 全权` 自治拨盘。
+  - **多项目胶囊栏与需要你处理（Needs You）**：顶部 `全部项目` 总览与单项目一键切换；所有人工介入统一收敛为 **批准（Approve）**、**回答（Answer）**、**解除阻塞（Unblock）** 三类动作（卡片回帖同样支持富上下文贴图与 `@文件`）。
+  - **进行中的工作与 SSE 断线重放**：运行中任务卡片直接展示实时跳秒计时器、结构化工具/思考/门禁动作标题与行内可展开 **「实况 (n)」** 面板；服务端内置环形事件回放缓冲（`GET /api/events`）与单调 `eventRevision` 对账，刷新或断线重连零丢状态。
+- **详情抽屉（DeepDive Drawer）**：顶部内嵌待拍板交互卡片与阶段感知状态徽标，支持按 `全部 / 工具 / 思考 / 阶段门禁` 过滤轨迹、文件级 Diff Studio + 行级审查篮（Review Basket）、隐藏 Ref 检查点时间旅行、实时工作树预览与底部支持富上下文附件的 **Live Steer** 实时纠偏栏。
+- **历史与可折叠引擎室（Engine Room）**：发布与工单时间线、交互式泳道/SVG **DAG Studio**、精要设置、`⌘K` **幕僚长只读探针问答**，以及收纳契约门禁、经验/判例库、巡航/战役、工作树/合并列车、飞行记录仪与 System Doctor 的开发者引擎室。
 
-### 2. 双轨平级大模型池与角色优先 Studio
-- **CLI 与 API 完全平级**：本机 CLI（`claude`、`codex`、`opencode`、`gemini`）与 API 模型（`DeepSeek`、`OpenAI 兼容`、`Anthropic 兼容`、`本地 Ollama`）作为同级 `ModelProfile` 统一纳管。
-- **三角色自由分工 + 一键智能搭配**：独立绑定 **控制模型**（分诊/拆单/看门狗）、**工作实现模型**（隔离编码）与 **交叉审查模型**（独立盲审），内置 *API 控场 + 包月 CLI 编码*、*包月双 CLI 异构搭配*、*纯 API 自治*、*全池自动路由* 四套实时方案。
-- **反模式顾问与 `/models` 实时探测**：自动识别“编码与审查同模型自审盲区”并提供一键异构修复；新增/编辑模型支持一键探测上游 `/models` 与 `/model` 接口点选真实模型 ID，并支持为单个 CLI 注入独立中转网关而不改动本机全局配置。
+### 2. 双轨平级大模型池、按仓合规锁与实战胜率榜单
+- **12 款主流 CLI 与 API 完全平级**：内置 12 款编码 CLI（`claude`、`codex`、`opencode`、`gemini`、`dsh`、`grok`、`pi`、`qwen`、`aider`、`goose`、`kimi`、`cursor` + 自定义 `custom` CLI）与 API 模型（`DeepSeek`、`OpenAI 兼容`、`Anthropic 兼容`、`本地 Ollama`）作为同级 `ModelProfile` 统一纳管。
+- **按仓模型覆盖与合规白名单硬锁**：支持为每个代码仓单独覆盖控制 / 编码 / 审查模型，并可开启 **「严格锁定可用模型白名单」**（私有商业项目禁走公有免费模型，全链路硬拦截控制分诊、编码、盲审、视觉摘要与故障回退）。
+- **引擎实战表现榜单与自适应路由**：基于本地 SQLite 真实 `StageRun` 数据统计一次过门禁率、平均耗时、均摊花费与熔断次数（支持 `全部项目 / 当前仓库` 切换；`< 3` 次运行启用冷启动保护分，累计 `>= 3` 次自动驱动 `auto` 择优加权）。
 
-### 3. 纵深隔离护栏与多层确定性质量门禁
-- **隔离 `git worktree` 运行池**：自动镜像 Monorepo 依赖符号链接、执行 `setupCommands` 预热、管控单仓并发配额与每日美元预算上限，终态自动回收目录。
-- **不可变 `Mandate` 与 OS 原生硬沙箱**：通过 macOS Seatbelt / Linux `bwrap` 锁定写边界并屏蔽 `.env*`、`*.pem`、`*.key` 与只读 `super-work.json`；支持 `--tdd` 红绿测试文件内核级只读锁。普通越界修改保留在工作树内，支持收件箱 **「一键扩权并继续」** 免重烧 Token。
+### 3. 预热工作树池、并发门禁盲审与纵深隔离护栏
+- **预热 `git worktree` 热备池 + 门禁盲审并发冲刺**：后台为活跃仓库懒加载维护 1 个已镜像依赖并跑完 `setupCommands` 的热备工作树（`git worktree move` `< 100ms` 秒级认领）；`implement` 收尾时**并行启动确定性验收门禁与异构模型 Diff 盲审**——双绿直通 `rebase` 省去独立串行阶段，门禁报错 `350ms` 极速中止在途盲审省 Token，双侧问题合并一次性返修。
+- **不可变 `Mandate` 与 OS 原生硬沙箱**：通过 macOS Seatbelt / Linux `bwrap` 锁定写边界并屏蔽 `.env*`、`*.pem`、`*.key` 与只读 `super-work.json`；支持 `--tdd` 红绿测试文件内核级只读锁与收件箱 **「一键扩权并继续」**。
 - **三层自动化验收**：基于 Diff 波及面的 **增量门禁（`impact_scoped`）**、自动分配空闲端口的 **运行时服务冒烟门禁（`smokeCheck`）**，以及零第三方依赖的 **CDP 无头浏览器控制台与 PNG 像素级视觉回归门禁（`browserCheck`）**。
 
-### 4. 多尺度自主编排与自适应自愈
-- **Smart Intake 智能路由**：结合只读代码探针（`ReadOnlyRepoProber`）自动将一句话需求路由为单工单（`single_ticket`）、跨模块/跨仓并发 `Epic DAG`（自动生成 `HandoverDigest` 契约摘要），或量化指标驱动的 **目标战役（`goal_campaign`）**（退化自动单调回退）。
-- **定时探测晋升巡航（Probe-to-Promote Routines）**：按 Cron 或固定周期在隔离工作树巡检——无异常静默清理退出、绝不制造垃圾工单；仅在完成实质修复或发现高优隐患时晋升工单。
-- **Watchdog 2.0 与分级熔断自愈**：实时监测流静默、重复报错与代码横跳，对有效推进自适应延时，对引擎故障执行分级熔断冷却（瞬时故障 15 分钟 / 额度或鉴权故障 24 小时自动换引擎接力），并在变基冲突时启动 **3-Way 语义冲突消解器**。
+### 4. 多尺度自主编排、GitHub / 私有 GitLab 全双工跟单与自愈
+- **Smart Intake 智能路由**：结合只读代码探针（`ReadOnlyRepoProber`）自动将一句话需求路由为单工单（`lean` 精益快通或 `standard`）、跨模块/跨仓并发 `Epic DAG`，或量化指标驱动的 **目标战役（`goal_campaign`）**。
+- **GitHub PR & 自建私有 GitLab MR 全双工跟单**：完整采集 GitHub 行级 Diff Review 评论（`pulls/:number/comments`）与私有 GitLab MR 顶层评论、行级 `discussions` 及失败 Pipeline Job 日志尾部；`super-work` 自建 PR/MR 自动唤醒原分支闭环返修（上限 3 轮），人工外部 PR/MR 仅在显式 `@super-work` 召唤时安全接管并按需拉取远端源分支。
+- **定时巡航与 Watchdog 2.0 分级熔断**：按 Cron 静默巡检（无异常零垃圾工单），实时监测流静默与代码横跳，对瞬时故障（15 分钟）与额度/鉴权故障（24 小时）分级熔断换引擎接力，并在变基冲突时启动 **3-Way 语义冲突消解器**。
 
 ### 5. 风险评分交付、一键里程碑发版与自举金丝雀热演进
 - **0–100 风险评分门禁 + 并行投机合并列车**：综合 Diff 规模、敏感路径、符号影响扇出与视觉差异计算风险分，驱动 **事务发件箱（Outbox）** 与最多 3 槽位累加验证的 **Speculative Merge Train**（单单快通 Smart-Bypass、失败槽位二分剔除，完整保留每单 `git revert -m 1` 一键回滚能力）。
@@ -245,14 +245,14 @@ bun run setup         # 终端交互式 CLI 环境扫描与模型引导配置
 
 | 领域模块 | 核心端点 |
 | :--- | :--- |
-| **智能分诊与幕僚** | `POST /api/intake`、`POST /api/intake/preview`、`POST /api/specs/clarify`、`POST /api/chief/ask`、`POST /api/triggers` |
+| **智能分诊与富上下文** | `POST /api/intake`、`POST /api/intake/preview`、`GET /api/repos/:id/files`、`POST /api/context/resolve-link`、`POST /api/specs/clarify`、`POST /api/chief/ask`、`POST /api/triggers` |
 | **工单与并发编排** | `GET/POST /api/tickets`、`GET /api/tickets/:id`、`POST /api/tickets/:id/{steer,message,deliver,revert,cancel}`、`POST /api/epics{/preview}` |
 | **审查、快照与预览** | `GET/POST /api/tickets/:id/review-comments`、`GET /api/tickets/:id/checkpoints`、`POST /api/tickets/:id/checkpoints/:cpId/restore`、`GET/POST/DELETE /api/previews` |
 | **收件箱、发件箱与合并列车** | `GET /api/inbox`、`POST /api/inbox/:id/resolve`、`POST /api/inbox/batch-resolve`、`GET /api/outbox`、`GET /api/merge-train`、`POST /api/merge-train/{flush,:id/eject}` |
 | **里程碑、战役与巡航** | `GET/POST /api/milestones`、`POST /api/milestones/:id/{release,cancel}`、`GET/POST /api/campaigns`、`GET/POST /api/routines`、`POST /api/routines/:id/run` |
-| **仓库、记忆与评测** | `GET/POST /api/repos`、`POST /api/repos/detect`、`PATCH /api/repos/:id`、`POST /api/repos/:id/contract/{sync,export}`、`GET/POST /api/playbooks/hygiene{/prune}`、`GET /api/memory/search`、`GET/POST /api/evals/{cases,run}` |
-| **模型池、自检与遥测** | `GET /api/health`、`GET /api/setup/status`、`POST /api/setup/{quick-start,scan,configure,test-model,models}`、`GET/POST /api/system/{doctor,doctor/fix,engines,backups,reload}`、`GET /api/metrics`、`GET /api/digest` |
-| **实时流、MCP 与 Webhook** | `GET /api/events`（SSE + 按工单重放缓冲）、`GET/POST /api/mcp`（JSON-RPC 2.0）、`POST /api/webhooks/{github,chatops}`、`GET/POST /api/webhooks/action` |
+| **仓库、GitLab、记忆与评测** | `GET/POST /api/repos`、`PATCH/DELETE /api/repos/:id`、`GET /api/repos/:id/starter-context`、`GET/POST/DELETE /api/gitlab-connections`、`POST /api/repos/:id/contract/{sync,export}`、`GET /api/memory/search`、`GET/POST /api/evals/{cases,run}` |
+| **模型池、实战榜单与遥测** | `GET /api/health`、`GET /api/setup/status`、`POST /api/setup/{quick-start,scan,configure,test-model,models}`、`GET /api/system/leaderboard`、`GET/POST /api/system/{doctor,doctor/fix,engines,backups,reload}`、`GET /api/metrics`、`GET /api/digest` |
+| **实时流、MCP 与 Webhook** | `GET /api/events`（SSE + 按工单重放缓冲）、`GET/POST /api/mcp`（JSON-RPC 2.0）、`POST /api/webhooks/{github,gitlab,chatops}`、`GET/POST /api/webhooks/action` |
 
 ---
 
