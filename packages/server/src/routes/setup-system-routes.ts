@@ -351,6 +351,7 @@ export function registerSetupSystemRoutes(ctx: ServerRouteContext): void {
       implementModelId: body.implementModelId ?? existing?.implementModelId,
       reviewModelId: body.reviewModelId ?? existing?.reviewModelId,
       gitlabConnections: mergedGitlabConnections,
+      workerMcpServers: existing?.workerMcpServers,
       notifications: nextNotifications,
       updatedAt: nowIso(),
     }, scanReport);

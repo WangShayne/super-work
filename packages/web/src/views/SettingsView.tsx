@@ -5,6 +5,7 @@ import type { EngineRoomTarget } from "../components/EngineRoomPanel.tsx";
 import { GitLabConnectionsCard } from "../components/setup/GitLabConnectionsCard.tsx";
 import { ModelRegistryStudio } from "../components/setup/ModelRegistryStudio.tsx";
 import { RepoModelPolicyCard } from "../components/setup/RepoModelPolicyCard.tsx";
+import { WorkerSkillsMcpStudio } from "../components/setup/WorkerSkillsMcpStudio.tsx";
 import { useI18n, type TranslationKey } from "../i18n.tsx";
 import type {
   AutonomyPreset,
@@ -399,6 +400,15 @@ export function SettingsView({
         ) : (
           <p className="text-xs text-zinc-500">{t("settings.notif.needSetup")}</p>
         )}
+      </Card>
+
+      {/* 4.6 Skills Packs & Read-Only Worker MCP Bridge */}
+      <Card title={t("skillsMcp.sectionTitle")}>
+        <WorkerSkillsMcpStudio
+          repo={repo}
+          initialServers={setupStatus?.config.workerMcpServers ?? []}
+          onPatchRepo={onPatchRepo}
+        />
       </Card>
 
       {/* 5. Notifications */}

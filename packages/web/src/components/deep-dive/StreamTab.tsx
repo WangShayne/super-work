@@ -1,6 +1,7 @@
-import { FileCode2, FolderGit2, GitFork, Layers, Link2, Lock, Sparkles, Wrench, Zap } from "lucide-react";
+import { Compass, FileCode2, FolderGit2, GitFork, Layers, Link2, Lock, Sparkles, Wrench, Zap } from "lucide-react";
 import { api } from "../../api.ts";
 import { DagCanvas } from "../DagCanvas.tsx";
+import { LivePreviewPod } from "../preview/LivePreviewPod.tsx";
 import { HandoverDigestView } from "./HandoverDigestView.tsx";
 import { scopedVerificationForRun } from "./scopedVerification.ts";
 import { formatStage, formatTicketStatus, useI18n } from "../../i18n.tsx";
@@ -89,6 +90,60 @@ export function StreamTab({
       )}
 
       {isLive && feed}
+
+      {ticket && !ticket.isEpic && (ticket.worktreePath || ticket.status === "delivered") && (
+        <LivePreviewPod
+          ticket={ticket}
+          activePreview={detail?.previews?.find(
+            (p) => (p.status === "ready" || p.status === "starting") && !p.candidateId,
+          )}
+          onRefresh={() => {
+            void api.getTicketDetail(ticketId).then((d) => setDetail(d));
+            onRefresh();
+          }}
+        />
+      )}
+
+      {ticket &&
+        (ticket.inlineMemory.alignedSpec ||
+          (ticket.inlineMemory.appliedSkillIds && ticket.inlineMemory.appliedSkillIds.length > 0)) && (
+          <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/5 p-3 text-xs space-y-2">
+            {ticket.inlineMemory.alignedSpec && (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 font-semibold text-indigo-200">
+                  <Compass className="w-3.5 h-3.5 text-indigo-400" />
+                  {t("align.contractTitle")}
+                </div>
+                <p className="text-[11px] text-zinc-300">{ticket.inlineMemory.alignedSpec.summary}</p>
+                {ticket.inlineMemory.alignedSpec.decisions.length > 0 && (
+                  <ul className="space-y-1 text-[11px] text-zinc-300">
+                    {ticket.inlineMemory.alignedSpec.decisions.map((d) => (
+                      <li key={d.questionId} className="truncate">
+                        <span className="text-emerald-400 mr-1">✓</span>
+                        <span className="font-mono text-zinc-500 mr-1">[{d.questionId}]</span>
+                        {d.answer}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            {ticket.inlineMemory.appliedSkillIds && ticket.inlineMemory.appliedSkillIds.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-indigo-500/15">
+                <Wrench className="w-3 h-3 text-amber-400 shrink-0" />
+                <span className="text-[11px] text-zinc-400">{t("align.skillsApplied")}:</span>
+                {ticket.inlineMemory.appliedSkillIds.map((sid) => (
+                  <code
+                    key={sid}
+                    className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-200 font-mono"
+                  >
+                    {sid}
+                  </code>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
       {ticket &&
         (ticket.routingRationale ||

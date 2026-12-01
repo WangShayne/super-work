@@ -1,6 +1,7 @@
 import type {
   CodeHotspotItem,
   RefactorGuardConfig,
+  AlignedSpecContract,
   ArenaCandidateResult,
   ArtifactKind,
   CampaignDirection,
@@ -12,6 +13,7 @@ import type {
   ControlProbeStep,
   DagNodeMutationInput,
   DeliveryGatePolicy,
+  DiscoveredSkillSummary,
   EnginePreference,
   EpicDecompositionPlan,
   EpicDeliveryMode,
@@ -435,6 +437,15 @@ export interface WorkspaceProvider {
     cleanupWorktrees?: string[];
     deleteBranches?: string[];
   }): Promise<string>;
+  /** v1.9.5 Discovers & loads repo AGENTS.md/CLAUDE.md + top <=2 matched SKILL.md packs for a ticket. */
+  buildSkillsPromptPack?(input: {
+    repo: RepoConfig;
+    worktreePath?: string;
+    title: string;
+    description: string;
+    allowedPaths?: string[];
+    explicitSkillIds?: string[];
+  }): Promise<{ formattedContext: string; matchedSkills: DiscoveredSkillSummary[] }>;
 }
 
 export interface StateStore {
@@ -622,6 +633,8 @@ export interface PreviewProvider {
     label: string;
     worktreePath: string;
     command: string;
+    autoDetectedCommand?: boolean;
+    frameworkHint?: string;
     ttlMinutes?: number;
   }): Promise<PreviewSession>;
   stopPreview(previewId: string): Promise<PreviewSession | null>;
@@ -629,6 +642,10 @@ export interface PreviewProvider {
   renewPreview(previewId: string, ttlMinutes?: number): Promise<PreviewSession | null>;
   listPreviews(repoId?: string): Promise<PreviewSession[]>;
   stopAll(): Promise<void>;
+  detectPreviewCommand?(
+    worktreePath: string,
+    rootRepoPath?: string,
+  ): Promise<{ command: string; frameworkHint: string } | null>;
 }
 
 export interface OutboxExecutor {
@@ -673,6 +690,9 @@ export interface DirectTicketInput {
   attachments?: ContextImageAttachment[];
   resolvedLinks?: ResolvedExternalLink[];
   mentionedPaths?: string[];
+  /** v1.9.5 Aligned specification contract & explicit skill IDs. */
+  alignedSpec?: AlignedSpecContract;
+  skillIds?: string[];
   branchName?: string;
   prNumber?: number;
   prUrl?: string;
@@ -696,6 +716,8 @@ export interface CreateEpicInput {
   attachments?: ContextImageAttachment[];
   resolvedLinks?: ResolvedExternalLink[];
   mentionedPaths?: string[];
+  alignedSpec?: AlignedSpecContract;
+  skillIds?: string[];
 }
 
 export interface IngestTriggerInput {

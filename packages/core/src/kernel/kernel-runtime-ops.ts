@@ -265,15 +265,29 @@ export async function startTicketPreviewOp(
     worktreePath = cand.worktreePath;
     label = `${ticket.title} [${cand.engine} · ${cand.candidateId}]`;
   }
+  if ((!worktreePath || !existsSync(worktreePath)) && ticket.status === "delivered" && existsSync(repo.rootPath)) {
+    worktreePath = repo.rootPath;
+    label = `${ticket.title} [${repo.baseBranch}]`;
+  }
   if (!worktreePath || !existsSync(worktreePath)) {
     throw new Error(`No active worktree directory exists on disk for ticket ${ticketId}.`);
   }
 
-  const command =
+  let command =
     repo.previewCommand?.trim() || repo.smokeCheck?.startCommand?.trim() || "";
+  let autoDetectedCommand = false;
+  let frameworkHint: string | undefined;
+  if (!command && ctx.previewProvider.detectPreviewCommand) {
+    const detected = await ctx.previewProvider.detectPreviewCommand(worktreePath, repo.rootPath);
+    if (detected?.command) {
+      command = detected.command;
+      autoDetectedCommand = true;
+      frameworkHint = detected.frameworkHint;
+    }
+  }
   if (!command) {
     throw new Error(
-      `Repository '${repo.name}' has neither previewCommand nor smokeCheck.startCommand configured.`,
+      `Repository '${repo.name}' has neither previewCommand nor an auto-detectable frontend dev script.`,
     );
   }
 
@@ -284,6 +298,8 @@ export async function startTicketPreviewOp(
     label,
     worktreePath,
     command,
+    autoDetectedCommand,
+    frameworkHint,
     ttlMinutes,
   });
 }

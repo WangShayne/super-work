@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v1.9.0-6366F1?style=flat-square" alt="Version v1.9.0" />
+  <img src="https://img.shields.io/badge/version-v1.9.5-6366F1?style=flat-square" alt="Version v1.9.5" />
   <img src="https://img.shields.io/badge/runtime-Bun_%3E%3D_1.3-18181B?style=flat-square&logo=bun" alt="Bun >= 1.3" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript Strict" />
   <img src="https://img.shields.io/badge/MCP-27_Tools-10B981?style=flat-square" alt="MCP 27 Tools" />
@@ -32,8 +32,8 @@ Inspired by the DeepSeek Harness team's essay *"Exploring Super-agent Design: To
 | :--- | :--- | :--- |
 | **Workspace safety** | Agents edit your working tree directly and collide | Pre-warmed `git worktree` pool (`< 100ms` claim) + immutable `Mandate` + macOS Seatbelt / Linux `bwrap` sandbox |
 | **Model & cost strategy** | Locked into one vendor CLI or one API tool | **Dual-Harness Pool + Per-Repo Allowlist**: mix 12 built-in CLIs & HTTP APIs per role, with per-repo model overrides, compliance allowlists, and empirical leaderboard routing |
-| **Quality assurance** | Self-reported "tests pass" claims | **Concurrent Gate + Blind Diff Review** (fast-fail `350ms` abort saves tokens) + impact-scoped tests, `$PORT` smoke, and CDP visual diff |
-| **Human attention** | Constant prompt babysitting and raw log scrolling | **Rich Context Intake** (paste screenshots, `@file` fuzzy picker, Issue/PR/MR URL resolution) + structured live feed + **Needs You** inbox |
+| **Quality assurance** | Self-reported "tests pass" claims | **Concurrent Gate + Blind Diff Review** + **Live Preview Pod 2.0 (Before/After pixel diff + red-box rework)** |
+| **Human attention** | Constant prompt babysitting and raw log scrolling | **Interactive `Align First` Studio** + **Rich Context Intake** + **On-Demand Skills / Read-Only MCP Bridge** + **Needs You** inbox |
 | **Delivery & rollback** | Manual branch juggling or risky direct pushes | Risk-scored **Outbox**, **Speculative Merge Train**, **GitHub PR & Private GitLab MR Full-Duplex Follow-Up**, lossless **Squash Release**, and **1-Click Revert** |
 
 ---
@@ -114,19 +114,20 @@ super-work do "Refactor auth middleware into composable guards" --preview
 super-work do "Fix dark-mode contrast in Settings header" --wait
 
 # Attach work to a versioned release milestone
-super-work do "Add CSV export to telemetry digest" --milestone v1.9.0
+super-work do "Add CSV export to telemetry digest" --milestone v1.9.5
 ```
 
 ---
 
 ## Core Capabilities
 
-### 1. Consumer-Simple Surface, Rich-Context Multi-Project Command Center
+### 1. Consumer-Simple Surface, Align-First, Live Preview & Rich-Context Command Center
 - **Home Workspace**:
-  - **Rich-Context Hero Composer**: Paste/drag/upload UI screenshots (native vision pass-through + automatic vision digest fallback for text-only models), `@` fuzzy repository file/directory autocomplete (auto-merged into `Mandate.allowedPaths`), automatic GitHub / private GitLab Issue·PR·MR URL context resolution, repo-aware starter pills, and the `Guarded` / `Smart` / `Autonomous` dial.
-  - **Multi-Project Bar & Needs You Inbox**: Instant switching between `All Projects` and individual repos; every human interruption maps to **Approve**, **Answer**, or **Unblock** (with Rich Context attachments supported directly in reply cards).
+  - **Interactive Align Studio (`Align First`)**: Click **Align** before dispatching ambiguous or high-leverage requirements to run a 1–3 round repo-probed clarification interview (`<= 3` focused questions per round, or 1-click **Aligned, Run Now** at any point), synthesizing an `AlignedSpecContract` that locks `Mandate.allowedPaths`.
+  - **Rich-Context Hero Composer & On-Demand Skills Pill**: Paste/drag/upload UI screenshots (native vision pass-through + automatic vision digest fallback for text-only models), `@` fuzzy repository file/directory autocomplete, automatic GitHub / private GitLab Issue·PR·MR URL resolution, an on-demand **Skills** selector pill, repo-aware starter pills, and the `Guarded` / `Smart` / `Autonomous` dial.
+  - **Multi-Project Bar & Needs You Inbox**: Instant switching between `All Projects` and individual repos; every human interruption maps to **Approve**, **Answer**, or **Unblock** (with embedded 1-click Live Preview and Rich Context attachments directly in sign-off cards).
   - **Live Work & SSE Replay**: Running missions show a live elapsed timer, structured step headlines, and an expandable inline **Live** console backed by a server-side per-ticket SSE replay buffer (`GET /api/events`) and monotonic `eventRevision` sync.
-- **DeepDive Drawer**: Phase-aware live execution cockpit with category filters, inline top-of-drawer decision cards, per-file Diff Studio + line-anchored **Review Basket**, hidden-ref **Stage Checkpoints**, **Live Worktree Previews**, and a Rich-Context **Live Steer** bar.
+- **DeepDive Drawer & Live Preview Pod 2.0**: Phase-aware live execution cockpit with inline top-of-drawer decision & aligned-spec cards, **zero-config Live Preview Pod 2.0** (auto-detected Vite/Vue/React/Next/Nuxt/Astro/static preview commands, Desktop/Tablet/Mobile viewport switcher, 15m idle auto-sleep, on-demand **Before/After CDP pixel diff**, and **`<canvas>` Red-Box Annotation Rework**), per-file Diff Studio + **Review Basket**, **Stage Checkpoints**, and a Rich-Context **Live Steer** bar.
 - **History & Collapsible Engine Room**: Release & ticket timelines, interactive Swimlane + SVG **DAG Studio**, Settings Essentials, `⌘K` **Chief-of-Staff** Q&A, and an expandable **Developer / Engine Room**.
 
 ### 2. Unified Model Pool, Per-Repo Compliance Lock & Empirical Leaderboard
@@ -149,9 +150,10 @@ super-work do "Add CSV export to telemetry digest" --milestone v1.9.0
 - **Milestone Waves & Direct Release**: Orchestrate multi-wave backlogs (`direct_main` or single-signoff `milestone_branch`), or cut a **Direct Release** from base-branch commits — complete with bilingual Release Notes synthesis, tree-verified lossless **Squash**, annotated **Git Tag**, **Remote Push**, and optional **GitHub Release** right from the Home sign-off card.
 - **Self-Hosting `BunSelfHostRunner`**: Merges into `super-work`'s own base branch build and boot a disposable **Boot Canary** on a random local port; once `/api/health` passes, active runs drain, SQLite WAL checkpoints, and the daemon hot-reloads cleanly (or auto-reverts on failure).
 
-### 6. Compounding Repo Memory & 27-Tool Native MCP
+### 6. Compounding Repo Memory, On-Demand Skills & Dual-Layer MCP
 - **Self-Cleaning Memory**: **Playbook** distills reusable engineering rules while auditing/pruning one-off approval noise (`playbook_hygiene`); **Episodic Casebook** indexes delivered solutions and flips reverted tickets into pitfall warnings via SQLite FTS5; **Golden Eval Suite** replays real tasks across engines in detached `eval-worktrees/`.
-- **Ecosystem Native**: Dependency-free **MCP JSON-RPC 2.0 Server** (`GET/POST /api/mcp` + `super-work mcp` stdio bridge) with **27 tools & 3 resources**, plus HMAC-verified GitHub webhooks, ChatOps callbacks, macOS notifications, and crawler-safe mobile approval links.
+- **On-Demand `SKILL.md` Packs & Read-Only Worker MCP Bridge**: Auto-injects repo `AGENTS.md` / `CLAUDE.md` guidelines and dynamically matches `<= 2` relevant `SKILL.md` packs per task across `.agents/skills`, `.claude/skills`, and `~/.agents/skills`; includes 1-click scan/import of local Claude / Cursor / Codex MCP configs (blocking `super-work` self-loops, masking secrets, and enforcing `readOnlyFilter: true` by default to block mutation tools) bridged across `ApiWorkerDriver` and `ClaudeCodeDriver`.
+- **Ecosystem Native**: Dependency-free outer **MCP JSON-RPC 2.0 Server** (`GET/POST /api/mcp` + `super-work mcp` stdio bridge) with **27 tools & 3 resources**, plus HMAC-verified GitHub webhooks, ChatOps callbacks, macOS notifications, and crawler-safe mobile approval links.
 
 ---
 
@@ -245,13 +247,13 @@ No environment variables are required to start — `super-work` persists model p
 
 | Domain | Key Endpoints |
 | :--- | :--- |
-| **Intake & Rich Context** | `POST /api/intake`, `POST /api/intake/preview`, `GET /api/repos/:id/files`, `POST /api/context/resolve-link`, `POST /api/specs/clarify`, `POST /api/chief/ask`, `POST /api/triggers` |
+| **Intake, Align & Rich Context** | `POST /api/intake`, `POST /api/intake/preview`, `POST /api/specs/align`, `GET /api/repos/:id/files`, `POST /api/context/resolve-link`, `POST /api/specs/clarify`, `POST /api/chief/ask`, `POST /api/triggers` |
 | **Tickets & Execution** | `GET/POST /api/tickets`, `GET /api/tickets/:id`, `POST /api/tickets/:id/{steer,message,deliver,revert,cancel}`, `POST /api/epics{/preview}` |
-| **Review, Checkpoints & Previews** | `GET/POST /api/tickets/:id/review-comments`, `GET /api/tickets/:id/checkpoints`, `POST /api/tickets/:id/checkpoints/:cpId/restore`, `GET/POST/DELETE /api/previews` |
+| **Review, Checkpoints & Live Preview** | `GET/POST /api/tickets/:id/review-comments`, `GET /api/tickets/:id/checkpoints`, `POST /api/tickets/:id/checkpoints/:cpId/restore`, `GET/POST/DELETE /api/previews`, `POST /api/tickets/:id/{visual-diff,visual-rework}` |
 | **Inbox, Outbox & Merge Train** | `GET /api/inbox`, `POST /api/inbox/:id/resolve`, `POST /api/inbox/batch-resolve`, `GET /api/outbox`, `GET /api/merge-train`, `POST /api/merge-train/{flush,:id/eject}` |
 | **Milestones, Campaigns & Routines** | `GET/POST /api/milestones`, `POST /api/milestones/:id/{release,cancel}`, `GET/POST /api/campaigns`, `GET/POST /api/routines`, `POST /api/routines/:id/run` |
 | **Repos, GitLab, Memory & Evals** | `GET/POST /api/repos`, `PATCH/DELETE /api/repos/:id`, `GET /api/repos/:id/starter-context`, `GET/POST/DELETE /api/gitlab-connections`, `POST /api/repos/:id/contract/{sync,export}`, `GET /api/memory/search`, `GET/POST /api/evals/{cases,run}` |
-| **Models, Leaderboard & Telemetry** | `GET /api/health`, `GET /api/setup/status`, `POST /api/setup/{quick-start,scan,configure,test-model,models}`, `GET /api/system/leaderboard`, `GET/POST /api/system/{doctor,doctor/fix,engines,backups,reload}`, `GET /api/metrics`, `GET /api/digest` |
+| **Models, Skills/MCP & Telemetry** | `GET /api/health`, `GET /api/setup/status`, `POST /api/setup/{quick-start,scan,configure,test-model,models}`, `GET /api/skills`, `GET/POST/PATCH/DELETE /api/setup/mcp-servers*`, `GET /api/system/leaderboard`, `GET/POST /api/system/{doctor,doctor/fix,engines,backups,reload}`, `GET /api/metrics`, `GET /api/digest` |
 | **Live Stream, MCP & Webhooks** | `GET /api/events` (SSE + per-ticket replay buffer), `GET/POST /api/mcp` (JSON-RPC 2.0), `POST /api/webhooks/{github,gitlab,chatops}`, `GET/POST /api/webhooks/action` |
 
 ---

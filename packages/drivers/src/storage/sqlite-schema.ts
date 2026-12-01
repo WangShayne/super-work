@@ -492,6 +492,11 @@ export function initializeSqliteSchema(db: Database): void {
   ensureColumn(db, existingRepoCols, "repos", "control_model_id", "TEXT");
   ensureColumn(db, existingRepoCols, "repos", "enforce_model_allowlist", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(db, existingRepoCols, "repos", "allowed_model_ids_json", "TEXT");
+  ensureColumn(db, existingRepoCols, "repos", "skills_enabled", "INTEGER");
+  ensureColumn(db, existingRepoCols, "repos", "pinned_skill_ids_json", "TEXT");
+  ensureColumn(db, existingRepoCols, "repos", "disabled_skill_ids_json", "TEXT");
+  ensureColumn(db, existingRepoCols, "repos", "mcp_enabled", "INTEGER");
+  ensureColumn(db, existingRepoCols, "repos", "enabled_mcp_server_ids_json", "TEXT");
 
   const ticketCols = db.query("PRAGMA table_info(tickets)").all() as Array<{ name: string }>;
   const existingCols = new Set(ticketCols.map((c) => c.name));

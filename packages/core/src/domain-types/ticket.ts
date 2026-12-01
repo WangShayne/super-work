@@ -162,6 +162,42 @@ export interface ResolvedExternalLink {
   resolvedAt: string;
 }
 
+export interface AlignedDecisionItem {
+  questionId: string;
+  question: string;
+  answer: string;
+  round: number;
+}
+
+export interface AlignedSpecContract {
+  summary: string;
+  decisions: AlignedDecisionItem[];
+  lockedAllowedPaths: string[];
+  acceptanceCriteria: string[];
+  recommendedRoute: "single_ticket" | "epic_dag";
+  recommendedTemplate: PipelineTemplateId;
+  recommendedTddMode?: boolean;
+  matchedFiles: string[];
+  alignedAt: string;
+}
+
+export interface TicketVisualDiffReport {
+  id: string;
+  ticketId: string;
+  repoId: string;
+  routePath: string;
+  viewport: { width: number; height: number };
+  baselineCommitSha: string;
+  currentLabel: string;
+  diffRatio: number;
+  changedPixels: number;
+  totalPixels: number;
+  beforeArtifactId: string;
+  afterArtifactId: string;
+  diffArtifactId: string;
+  createdAt: string;
+}
+
 export interface InlineMemory {
   goal: string;
   acceptanceCriteria: string[];
@@ -174,6 +210,10 @@ export interface InlineMemory {
   attachments?: ContextImageAttachment[];
   resolvedLinks?: ResolvedExternalLink[];
   mentionedPaths?: string[];
+  /** v1.9.5 Interactive pre-dispatch aligned specification contract, matched skills, and on-demand visual diffs. */
+  alignedSpec?: AlignedSpecContract;
+  appliedSkillIds?: string[];
+  visualDiffReports?: TicketVisualDiffReport[];
 }
 
 export interface Ticket {

@@ -29,6 +29,7 @@ import { registerMilestoneRoutes } from "./routes/milestone-routes.ts";
 import { registerRepoRoutes } from "./routes/repo-routes.ts";
 import { registerSetupSystemRoutes } from "./routes/setup-system-routes.ts";
 import { registerTicketRoutes } from "./routes/ticket-routes.ts";
+import { registerV195Routes } from "./routes/v195-routes.ts";
 
 export { maskApiKey, toPublicSetupStatus } from "./routes/context.ts";
 
@@ -43,6 +44,12 @@ export interface ServerAppDeps {
   serviceManager?: ServiceManager;
   authToken?: string;
   webDistDir?: string;
+  /** Optional test injection hooks for v1.9.5 visual diff & skills/MCP discovery. */
+  v195RouteOptions?: {
+    captureScreenshot?: import("@super-work/drivers").UrlScreenshotCaptureFn;
+    globalSkillsDir?: string;
+    mcpHomeDir?: string;
+  };
 }
 
 function resolveEventTarget(
@@ -282,6 +289,7 @@ export function createServerApp(deps: ServerAppDeps): Hono {
   registerAutonomyRoutes(routeCtx);
   registerMilestoneRoutes(routeCtx);
   registerMcpWebhookRoutes(routeCtx);
+  registerV195Routes(routeCtx, deps.v195RouteOptions);
 
   // --- Real-time SSE Bus ---
   const liveBuffer = createLiveEventBuffer();

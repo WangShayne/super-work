@@ -46,6 +46,7 @@ import {
 } from "./kernel/milestone-coordinator.ts";
 import { type PushRepoBaseBranchResult, pushRepoBaseBranchOp } from "./kernel/repo-push-coordinator.ts";
 import { type DeleteRepoKernelResult, deleteRepoOp } from "./kernel/repo-delete-coordinator.ts";
+import { alignSpecOp } from "./kernel/spec-align-coordinator.ts";
 import {
   exportRepoKnowledgeBundle as exportRepoKnowledgeBundleOp,
   importRepoKnowledgeBundle as importRepoKnowledgeBundleOp,
@@ -808,7 +809,7 @@ export class SuperWorkKernel {
     }
   }
 
-  private async buildEnrichedWorkerPrompt(
+  async buildEnrichedWorkerPrompt(
     ticket: Ticket,
     repo: RepoConfig,
     stage: StageKind,
@@ -1088,5 +1089,9 @@ export class SuperWorkKernel {
 
   async deleteRepo(repoId: string): Promise<DeleteRepoKernelResult | null> {
     return deleteRepoOp(this.coordinatorCtx(), repoId);
+  }
+
+  async alignSpec(input: import("./types.ts").SpecAlignInput): Promise<import("./types.ts").SpecAlignResult> {
+    return alignSpecOp(this.coordinatorCtx(), input);
   }
 }

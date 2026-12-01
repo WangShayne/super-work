@@ -4,7 +4,7 @@
 
 # `super-work` Usage Guide
 
-This guide walks you through first-run onboarding, configuring the Dual-Harness Model Pool & per-repo compliance policies, using Rich-Context Web Command Center workflows, and running multi-project autonomous engineering and release publishing (`v1.9.0`).
+This guide walks you through first-run onboarding, configuring the Dual-Harness Model Pool plus Skills & Read-Only MCP Bridges, using `Align First` and Live Preview visual sign-off in the Web Command Center, and running multi-project autonomous engineering and release publishing (`v1.9.5`).
 
 ---
 
@@ -90,15 +90,21 @@ At the top of **Models & Roles**:
 - **Engine Empirical Leaderboard**: Inside **Models & Roles**, toggle between `All Projects` and `Current Repo` to inspect real first-pass gate rates, average duration, average cost, and breaker trips (`>= 3` runs automatically weight `Auto` selection; `< 3` runs keep neutral cold-start protection).
 - **Per-Repo Model Policy & Allowlist Fence**: Under **Settings → Per-Repo Model Policy & Compliance Fence**, override Control / Implement / Review models per repo (inheriting global by default) and optionally turn on **Strictly lock allowed model allowlist** so private/commercial repos never touch unapproved models across triage, coding, review, vision digest, or fallback.
 
+### 4. On-Demand Skills Packs & Read-Only Worker MCP Bridge (`v1.9.5`)
+Open **Settings → Worker Skills & External MCP Bridge**:
+- **On-Demand `SKILL.md` Packs**: `super-work` automatically loads target-repo `AGENTS.md` / `CLAUDE.md` guidelines and discovers `SKILL.md` packs across `.agents/skills`, `.claude/skills`, and `~/.agents/skills`. Up to `2` relevant skills are matched per task automatically (or pinned/disabled per repo, or picked per task via the **Skills** pill in the Hero Composer).
+- **Read-Only External MCP Bridge**: Click **Scan Local MCP Configs** to import servers from `~/.claude.json`, `~/.cursor/mcp.json`, `~/.codex/config.toml`, or repo `.mcp.json` in one click (`super-work` self-loops are skipped automatically and secrets are masked at rest). **Read-only safety filter** is enabled by default to hard-block `write/delete/push/exec` tools, with **Test & List Tools** probing live exposed vs blocked tools and bridging across `ApiWorkerDriver` and `ClaudeCodeDriver`.
+
 ---
 
 ## 3. Web Command Center Tour
 
-The UI is organized around a single **HeaderBar** (`v1.9.0` badge + Live Health Dot · **Home / History / Settings** tabs · `⌘K` Chief-of-Staff · `ZH / EN` switch), the **Multi-Project Capsule Bar** (`All Projects` + instant repo switching), and three workspaces:
+The UI is organized around a single **HeaderBar** (`v1.9.5` badge + Live Health Dot · **Home / History / Settings** tabs · `⌘K` Chief-of-Staff · `ZH / EN` switch), the **Multi-Project Capsule Bar** (`All Projects` + instant repo switching), and three workspaces:
 
 ### 1. Home
-- **Hero Composer (Rich Context Intake)**:
-  - **Screenshots, `@file` Picker & External Links**: Paste (`⌘V`), drag-and-drop, or upload UI screenshots (vision-capable models read images natively; text-only models automatically invoke an allowlist-safe vision digest); type `@` to fuzzy-pick repository files or folders (automatically added to `Mandate.allowedPaths`); paste GitHub or private GitLab Issue / PR / MR URLs to auto-resolve structured context.
+- **Hero Composer (`Align First` + Rich Context Intake)**:
+  - **Interactive `Align` Button (`Align Studio`)**: For underspecified or high-leverage requirements, click **Align** to run a 1–3 round repo-probed clarification loop (`<= 3` questions per round; pick suggested options or click **Aligned, Run Now** anytime) that synthesizes an `AlignedSpecContract` and locks `Mandate.allowedPaths` before coding begins.
+  - **Screenshots, `@file` Picker, External Links & `Skills` Pill**: Paste (`⌘V`), drag-and-drop, or upload UI screenshots (vision-capable models read images natively; text-only models invoke an allowlist-safe vision digest); type `@` to fuzzy-pick repository files or folders (added to `Mandate.allowedPaths`); paste GitHub or private GitLab Issue / PR / MR URLs to auto-resolve context; click **Skills** to select specific `SKILL.md` packs for the run.
   - **Starter Chips & Repo-Derived Examples** (`Fix a bug`, `Build a feature`, `Safe refactor`, `Cut a release`): Surface live project-derived example pills; click the active chip again or click **Clear** to reset scaffold/release state while preserving custom edits.
   - **Options (`▾`)**: Toggle *Release Milestone mode*, specify `allowedPaths` (`scope:<glob>`), pin a `ModelProfile` for this run, or cap budget (`$`).
   - **Preview Plan** vs **Run** (`⌘⏎` / `Ctrl+Enter`): Inspect the predicted route (`Single Task`, `Multi-Step Plan`, or `Optimization Loop`) before dispatching.
@@ -108,7 +114,8 @@ The UI is organized around a single **HeaderBar** (`v1.9.0` badge + Live Health 
 ### 2. DeepDive Drawer
 Click any mission row to open the slide-over inspection cockpit:
 - **Overview Tab**:
-  - **Inline Decision Cards**: If a ticket is paused in `needs_human` or `outbox_pending`, its interactive `NeedsYouCard` renders **right at the top of the drawer** so you can answer clarifications, expand Mandate, or approve merges immediately.
+  - **Inline Decision & Aligned Spec Cards**: If a ticket is paused in `needs_human` or `outbox_pending`, its interactive `NeedsYouCard` renders **right at the top of the drawer** alongside any locked `AlignedSpecContract` summary.
+  - **Live Preview Pod 2.0 & Red-Box Visual Rework**: Zero-config preview auto-detects Vite / Vue / React / Next / Nuxt / Astro / Monorepo Web subpackages or static HTML (sleeping automatically after 15m idle), with embedded **Desktop / Tablet / Mobile** viewport switching, 1-click **Before/After pixel diff**, and interactive `<canvas>` red-box annotation (`Submit Rework`) that loops straight back into `implement`.
   - **Live Execution Feed**: Phase-aware status badge (`SSE Live` while working, amber `Awaiting your decision` when paused for human input, `Execution finished` when terminal), category filters (`All` / `Tools` / `Thoughts` / `Stages & gates`), auto-scroll toggle, and automatic stage-run timeline synthesis for historical tickets.
   - **Stage Runs & Waterfall**: Per-stage cost, engine, `Scoped Gate` time-saved badges, `StageSpan` duration bars, and `StageToolProfile` call/error heatmaps.
 - **Changes Tab**: Per-file collapsible **Diff Studio**, Arena candidate switcher, `+` line-anchored comments feeding the **Review Basket** (`Save Comments Only` vs `Request Changes`), and Mandate scope summary.
@@ -154,7 +161,7 @@ Click any mission row to open the slide-over inspection cockpit:
 
 ### Mode A — Direct Release (Code Already Merged on `main`)
 When your features and fixes are already merged onto `main` and you want `super-work` to consolidate commits, bump versions, create an annotated Git tag, and push to `origin`:
-1. On **Home**, click the **Cut a release** (`发布版本`) chip, enter the target version (e.g. `v1.9.0`) and optional title, and **leave the text box blank** (or write release housekeeping notes like `"consolidate commits, tag v1.9.0 and push"`), then click **Create Release Milestone**.
+1. On **Home**, click the **Cut a release** (`发布版本`) chip, enter the target version (e.g. `v1.9.5`) and optional title, and **leave the text box blank** (or write release housekeeping notes like `"consolidate commits, tag v1.9.5 and push"`), then click **Create Release Milestone**.
 2. Because no coding worker turn is needed, `super-work` immediately places a **`Milestone Ready`** card under **Needs You** on Home.
 3. Review the synthesized EN/ZH Release Notes (`Technical details ▾`), confirm the inline options:
    - **Bump `package.json` versions** (updates root + `packages/*/package.json` if needed)
@@ -162,7 +169,7 @@ When your features and fixes are already merged onto `main` and you want `super-
    - **Create Git tag** (`vX.Y.Z` annotated tag; fails fast before mutating history if the tag already exists)
    - **Push to remote** (`git push origin <baseBranch>` + tag)
    - **Create GitHub Release** (requires authenticated `gh` + tag + push)
-   - Optional custom release commit message (e.g. `feat: release v1.9.0`)
+   - Optional custom release commit message (e.g. `feat: release v1.9.5`)
 4. Click **Release** (`执行发布`) — or click **Reject** (`POST /api/milestones/:id/cancel`) to cancel the milestone cleanly.
 
 ### Mode B — Multi-Requirement Backlog Waves

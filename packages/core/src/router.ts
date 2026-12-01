@@ -712,6 +712,10 @@ export class EventIntakeRouter {
             message: w,
             createdAt: ts,
           })),
+          ...(effectiveInput.alignedSpec ? { alignedSpec: effectiveInput.alignedSpec } : {}),
+          ...(effectiveInput.skillIds && effectiveInput.skillIds.length > 0
+            ? { appliedSkillIds: effectiveInput.skillIds }
+            : {}),
         },
         {
           attachments: effectiveInput.attachments,
@@ -1015,6 +1019,8 @@ export class EventIntakeRouter {
           .join("\n")}`,
         stageNotes: [],
         threadUpdates: [],
+        ...(input.alignedSpec ? { alignedSpec: input.alignedSpec } : {}),
+        ...(input.skillIds && input.skillIds.length > 0 ? { appliedSkillIds: input.skillIds } : {}),
       },
       costUsd: 0,
       priority: 1,
@@ -1117,6 +1123,8 @@ export class EventIntakeRouter {
             message: w,
             createdAt: subTs,
           })),
+          ...(input.alignedSpec ? { alignedSpec: input.alignedSpec } : {}),
+          ...(input.skillIds && input.skillIds.length > 0 ? { appliedSkillIds: input.skillIds } : {}),
         },
         costUsd: 0,
         priority: 1,

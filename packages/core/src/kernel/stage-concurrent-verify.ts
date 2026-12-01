@@ -5,6 +5,7 @@ import {
   parseReviewReport,
 } from "../review.ts";
 import { buildStageToolProfile } from "../tool-profiler.ts";
+import { filterMcpServersForRepo } from "../worker-mcp-safety.ts";
 import type {
   InlineStageNote,
   ModelProfile,
@@ -218,6 +219,7 @@ export async function runImplementGateAndConcurrentReviewOp(
     const imagePaths = (ticket.inlineMemory.attachments ?? [])
       .map((a) => a.storagePath)
       .filter((p): p is string => Boolean(p));
+    const reviewMcpServers = filterMcpServersForRepo(setupConfig?.workerMcpServers, repo);
 
     const events: WorkerStreamEvent[] = [];
     let completedEvent: Extract<WorkerStreamEvent, { type: "completed" }> | null = null;
@@ -237,6 +239,7 @@ export async function runImplementGateAndConcurrentReviewOp(
           sandboxMode: repo.sandboxMode ?? "balanced",
           rootRepoPath: repo.rootPath,
           ...(imagePaths.length > 0 ? { imagePaths } : {}),
+          ...(reviewMcpServers.length > 0 ? { mcpServers: reviewMcpServers } : {}),
         },
         reviewAbort.signal,
       );

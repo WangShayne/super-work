@@ -10,6 +10,11 @@ import type {
 import { isVisionCapableProfile, nowIso } from "@super-work/core";
 import { loadInlineImagesFromPaths } from "../llm/vision-digest.ts";
 import {
+  callBridgedMcpTool,
+  type DiscoveredMcpTool,
+  discoverBridgedMcpTools,
+} from "../mcp/worker-mcp-client.ts";
+import {
   API_WORKER_MAX_ITERATIONS,
   type ApiToolContext,
   executeApiTool,
@@ -101,7 +106,17 @@ export class ApiWorkerDriver implements WorkerDriver {
 
     yield { type: "session_started", nativeSessionId: input.nativeSessionId ?? `api-${randomUUID()}`, timestamp: nowIso() };
 
-    const tools = toolsForStage(input.stage);
+    const baseTools = toolsForStage(input.stage);
+    const bridgedMcp = await discoverBridgedMcpTools({
+      servers: input.mcpServers,
+      stage: input.stage,
+      cwd: input.worktreePath,
+      signal,
+    });
+    const mcpByName = new Map<string, DiscoveredMcpTool>(
+      bridgedMcp.tools.map((t) => [t.qualifiedName, t]),
+    );
+    const tools = [...baseTools, ...bridgedMcp.apiSpecs];
     const toolCtx: ApiToolContext = {
       worktreePath: input.worktreePath,
       stage: input.stage,
@@ -127,9 +142,12 @@ export class ApiWorkerDriver implements WorkerDriver {
       supportsVision && input.imagePaths?.length
         ? await loadInlineImagesFromPaths(input.imagePaths, 4)
         : undefined;
+    const sysPrompt = bridgedMcp.promptSummary
+      ? `${systemPromptFor(input)}\n\n${bridgedMcp.promptSummary}`
+      : systemPromptFor(input);
     const session = createProtocolSession(
       cfg,
-      systemPromptFor(input),
+      sysPrompt,
       input.prompt,
       tools,
       inlineImages,
@@ -185,9 +203,18 @@ export class ApiWorkerDriver implements WorkerDriver {
           inputSummary: truncateText(JSON.stringify(call.args ?? {}), 300),
           timestamp: nowIso(),
         };
+        const mcpHit = mcpByName.get(call.name);
         const result = call.argsError
           ? { isError: true, output: call.argsError }
-          : await executeApiTool(call.name, call.args, toolCtx);
+          : mcpHit
+            ? await callBridgedMcpTool({
+                tool: mcpHit,
+                stage: input.stage,
+                args: (call.args ?? {}) as Record<string, unknown>,
+                cwd: input.worktreePath,
+                signal,
+              })
+            : await executeApiTool(call.name, call.args, toolCtx);
         outcomes.push({ id: call.id, name: call.name, ...result });
         yield {
           type: "tool_result",

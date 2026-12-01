@@ -207,6 +207,11 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
       | "reviewModelId"
       | "enforceModelAllowlist"
       | "allowedModelIds"
+      | "skillsEnabled"
+      | "pinnedSkillIds"
+      | "disabledSkillIds"
+      | "mcpEnabled"
+      | "enabledMcpServerIds"
     > & {
       /** v1.9.0: Per-repo role overrides; null/''/'inherit' clears the repo-level binding to inherit global. */
       controlModelId?: string | null;
@@ -214,6 +219,11 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
       reviewModelId?: string | null;
       enforceModelAllowlist?: boolean | null;
       allowedModelIds?: string[] | null;
+      skillsEnabled?: boolean | null;
+      pinnedSkillIds?: string[] | null;
+      disabledSkillIds?: string[] | null;
+      mcpEnabled?: boolean | null;
+      enabledMcpServerIds?: string[] | null;
       autonomyPreset?: AutonomyPreset | null;
       verificationStrategy?: VerificationStrategy | null;
       maxConcurrentWorkers?: number | null;
@@ -269,6 +279,36 @@ export function registerRepoRoutes(ctx: ServerRouteContext): void {
             ? undefined
             : patch.allowedModelIds.map((s) => String(s).trim()).filter(Boolean)
           : existing.allowedModelIds,
+      skillsEnabled:
+        patch.skillsEnabled !== undefined
+          ? patch.skillsEnabled === null
+            ? undefined
+            : Boolean(patch.skillsEnabled)
+          : existing.skillsEnabled,
+      pinnedSkillIds:
+        patch.pinnedSkillIds !== undefined
+          ? patch.pinnedSkillIds === null
+            ? undefined
+            : patch.pinnedSkillIds.map((s) => String(s).trim()).filter(Boolean)
+          : existing.pinnedSkillIds,
+      disabledSkillIds:
+        patch.disabledSkillIds !== undefined
+          ? patch.disabledSkillIds === null
+            ? undefined
+            : patch.disabledSkillIds.map((s) => String(s).trim()).filter(Boolean)
+          : existing.disabledSkillIds,
+      mcpEnabled:
+        patch.mcpEnabled !== undefined
+          ? patch.mcpEnabled === null
+            ? undefined
+            : Boolean(patch.mcpEnabled)
+          : existing.mcpEnabled,
+      enabledMcpServerIds:
+        patch.enabledMcpServerIds !== undefined
+          ? patch.enabledMcpServerIds === null
+            ? undefined
+            : patch.enabledMcpServerIds.map((s) => String(s).trim()).filter(Boolean)
+          : existing.enabledMcpServerIds,
       fallbackEngines:
         patch.fallbackEngines !== undefined
           ? patch.fallbackEngines === null

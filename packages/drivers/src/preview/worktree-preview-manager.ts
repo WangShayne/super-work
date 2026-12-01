@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import type { PreviewProvider, PreviewSession } from "@super-work/core";
 import { newId, nowIso } from "@super-work/core";
 import { allocateFreeLocalPort } from "../workspace/git-worktree-provider.ts";
+import { detectWorktreePreviewCommand } from "./preview-command-detector.ts";
 
 interface ManagedPreviewRecord {
   session: PreviewSession;
@@ -26,8 +27,15 @@ export class WorktreePreviewManager implements PreviewProvider {
     startupTimeoutMs?: number;
   }) {
     this.maxConcurrent = Math.max(1, options?.maxConcurrent ?? 3);
-    this.defaultTtlMinutes = Math.max(1, options?.defaultTtlMinutes ?? 20);
+    this.defaultTtlMinutes = Math.max(1, options?.defaultTtlMinutes ?? 15);
     this.startupTimeoutMs = Math.max(1_000, options?.startupTimeoutMs ?? 15_000);
+  }
+
+  async detectPreviewCommand(
+    worktreePath: string,
+    rootRepoPath?: string,
+  ): Promise<{ command: string; frameworkHint: string } | null> {
+    return detectWorktreePreviewCommand(worktreePath, rootRepoPath);
   }
 
   subscribe(listener: (session: PreviewSession) => void): () => void {
@@ -54,6 +62,8 @@ export class WorktreePreviewManager implements PreviewProvider {
     label: string;
     worktreePath: string;
     command: string;
+    autoDetectedCommand?: boolean;
+    frameworkHint?: string;
     ttlMinutes?: number;
   }): Promise<PreviewSession> {
     const cleanCmd = input.command.trim();
@@ -123,6 +133,8 @@ export class WorktreePreviewManager implements PreviewProvider {
         label: input.label,
         worktreePath: input.worktreePath,
         command: cleanCmd,
+        ...(input.autoDetectedCommand ? { autoDetectedCommand: true } : {}),
+        ...(input.frameworkHint ? { frameworkHint: input.frameworkHint } : {}),
         port,
         url,
         status: "starting",

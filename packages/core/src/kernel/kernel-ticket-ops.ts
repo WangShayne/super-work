@@ -187,7 +187,18 @@ export async function intakeRequirementOp(
   ctx: KernelCoordinatorContext,
   input: RequirementIntakeInput,
 ) : Promise<RequirementIntakeResult> {
-  const plan = await ctx.previewRequirementIntake(input);
+  const effectiveInput: RequirementIntakeInput = input.alignedSpec
+    ? {
+        ...input,
+        preferredRoute:
+          !input.preferredRoute || input.preferredRoute === "auto"
+            ? input.alignedSpec.recommendedRoute
+            : input.preferredRoute,
+        template: input.template ?? input.alignedSpec.recommendedTemplate,
+        tddMode: input.tddMode ?? input.alignedSpec.recommendedTddMode,
+      }
+    : input;
+  const plan = await ctx.previewRequirementIntake(effectiveInput);
   if (input.previewOnly) {
     return { route: plan.route, plan };
   }
@@ -205,7 +216,7 @@ export async function intakeRequirementOp(
       targetValue: cmpSpec.targetValue,
       deliveryMode: cmpSpec.deliveryMode,
       allowedPaths: cmpSpec.allowedPaths,
-      template: input.template ?? "standard",
+      template: effectiveInput.template ?? "standard",
       preferredEngine: input.preferredEngine,
       maxIterations: cmpSpec.maxIterations,
       maxTotalBudgetUsd: input.maxBudgetUsd ?? cmpSpec.maxTotalBudgetUsd,
@@ -219,8 +230,8 @@ export async function intakeRequirementOp(
       repoId: input.repoId,
       title: plan.title,
       description: input.requirement.trim(),
-      template: input.template,
-      tddMode: input.tddMode,
+      template: effectiveInput.template,
+      tddMode: effectiveInput.tddMode,
       epicDeliveryMode: plan.epicPlan.epicDeliveryMode,
       releaseBarrier: plan.epicPlan.releaseBarrier,
       preferredEngine: input.preferredEngine,
@@ -232,35 +243,49 @@ export async function intakeRequirementOp(
       attachments: input.attachments,
       resolvedLinks: input.resolvedLinks,
       mentionedPaths: input.mentionedPaths,
+      alignedSpec: input.alignedSpec,
+      skillIds: input.skillIds,
     });
     return { route: "epic_dag", plan, epic, subtasks };
   }
 
   const single = plan.singleSpec!;
-  const resolvedTemplate = input.template ?? single.template;
+  const resolvedTemplate = effectiveInput.template ?? single.template;
+  const basePaths =
+    input.alignedSpec?.lockedAllowedPaths && input.alignedSpec.lockedAllowedPaths.length > 0
+      ? input.alignedSpec.lockedAllowedPaths
+      : single.allowedPaths;
+  const mergedCriteria = Array.from(
+    new Set([
+      ...(input.alignedSpec?.acceptanceCriteria ?? []),
+      ...single.acceptanceCriteria,
+    ]),
+  ).slice(0, 12);
   const ticket = await createDirectTicketSynced(ctx, {
     repoId: input.repoId,
     title: plan.title,
     description: single.description,
     template: resolvedTemplate,
-    tddMode: input.tddMode ?? single.tddMode,
+    tddMode: effectiveInput.tddMode ?? single.tddMode,
     deliveryGatePolicy: input.deliveryGatePolicy,
     allowedPaths: mergeAllowedPathsWithMentions(
-      single.allowedPaths,
+      basePaths,
       input.mentionedPaths,
       input.requirement,
     ),
-    acceptanceCriteria: single.acceptanceCriteria,
+    acceptanceCriteria: mergedCriteria,
     preferredEngine: input.preferredEngine,
     preferredModelId: input.preferredModelId,
     modelOverride: input.modelOverride,
     effortOverride: input.effortOverride,
     maxCostUsd:
       input.maxBudgetUsd ??
-      estimateAdaptiveTicketBudgetUsd(single.allowedPaths, resolvedTemplate),
+      estimateAdaptiveTicketBudgetUsd(basePaths, resolvedTemplate),
     attachments: input.attachments,
     resolvedLinks: input.resolvedLinks,
     mentionedPaths: input.mentionedPaths,
+    alignedSpec: input.alignedSpec,
+    skillIds: input.skillIds,
     ...(single.refactorGuard ? { refactorGuard: single.refactorGuard } : {}),
   });
   return { route: "single_ticket", plan, ticket };

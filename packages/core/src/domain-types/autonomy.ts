@@ -3,7 +3,13 @@ import type { EpicDecompositionPlan } from "./epic.ts";
 import type { EpicDeliveryMode, PipelineTemplateId } from "./pipeline.ts";
 import type { ControlProbeStep } from "./probe.ts";
 import type { DeliveryGatePolicy, RefactorGuardConfig } from "./review.ts";
-import type { ContextImageAttachment, ResolvedExternalLink, Ticket } from "./ticket.ts";
+import type {
+  AlignedDecisionItem,
+  AlignedSpecContract,
+  ContextImageAttachment,
+  ResolvedExternalLink,
+  Ticket,
+} from "./ticket.ts";
 
 export type RoutineScheduleKind = "interval" | "cron";
 
@@ -76,6 +82,35 @@ export interface SpecClarificationInput {
   description: string;
   template?: PipelineTemplateId;
   answers?: Record<string, string>;
+}
+
+export interface AlignRoundQuestion {
+  id: string;
+  round: number;
+  question: string;
+  multiSelect?: boolean;
+  options: string[];
+  recommendedIndex: number;
+}
+
+export interface SpecAlignInput {
+  repoId: string;
+  requirement: string;
+  title?: string;
+  round?: number;
+  priorDecisions?: AlignedDecisionItem[];
+  requestDeeperRound?: boolean;
+  mentionedPaths?: string[];
+}
+
+export interface SpecAlignResult {
+  round: number;
+  canDeepen: boolean;
+  readyToLaunch: boolean;
+  questions: AlignRoundQuestion[];
+  draftContract: AlignedSpecContract;
+  rationale: string;
+  probeSteps?: ControlProbeStep[];
 }
 
 export interface SpecClarificationResult {
@@ -237,6 +272,9 @@ export interface RequirementIntakeInput {
   attachments?: ContextImageAttachment[];
   resolvedLinks?: ResolvedExternalLink[];
   mentionedPaths?: string[];
+  /** v1.9.5 Interactive pre-dispatch aligned contract & explicit skill selections. */
+  alignedSpec?: AlignedSpecContract;
+  skillIds?: string[];
 }
 
 export interface RequirementIntakeSingleSpec {

@@ -1,13 +1,19 @@
 import { existsSync } from "node:fs";
-import { dirname } from "node:path";
+import { rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type { WorkerDriver, WorkerStreamEvent, WorkerTurnInput } from "@super-work/core";
 import { nowIso } from "@super-work/core";
 import { createSanitizedClaudeEnv } from "../llm/control-plane-llm.ts";
+import { discoverBridgedMcpTools } from "../mcp/worker-mcp-client.ts";
 import { wrapCommandWithOsSandbox } from "../sandbox/os-sandbox.ts";
 import { relayExtraEnv } from "./relay-env.ts";
 import { readLinesFromStream, truncateText } from "./stream-utils.ts";
 
-export function buildClaudeCliArgs(input: WorkerTurnInput): string[] {
+export function buildClaudeCliArgs(
+  input: WorkerTurnInput,
+  mcpBridge?: { configPath: string; allowedMcpToolNames: string[] },
+): string[] {
   const args: string[] = [
     "-p",
     "--verbose",
@@ -17,8 +23,16 @@ export function buildClaudeCliArgs(input: WorkerTurnInput): string[] {
     "none",
   ];
 
+  const extraMcpAllow =
+    mcpBridge && mcpBridge.allowedMcpToolNames.length > 0
+      ? `,${mcpBridge.allowedMcpToolNames.join(",")}`
+      : "";
+
   if (input.stage === "plan") {
     args.push("--permission-mode", "plan", "--tools", "Read,Glob,Grep");
+    if (extraMcpAllow) {
+      args.push("--allowedTools", `Read,Glob,Grep${extraMcpAllow}`);
+    }
   } else if (input.stage === "review") {
     args.push(
       "--permission-mode",
@@ -26,7 +40,7 @@ export function buildClaudeCliArgs(input: WorkerTurnInput): string[] {
       "--tools",
       "Read,Glob,Grep,Bash",
       "--allowedTools",
-      "Read,Glob,Grep,Bash(git diff*),Bash(git status*),Bash(git log*),Bash(git show*),Bash(bun test*),Bash(bun run typecheck*),Bash(bun run build*),Bash(npm test*),Bash(npm run *),Bash(pnpm *),Bash(npx tsc*)",
+      `Read,Glob,Grep,Bash(git diff*),Bash(git status*),Bash(git log*),Bash(git show*),Bash(bun test*),Bash(bun run typecheck*),Bash(bun run build*),Bash(npm test*),Bash(npm run *),Bash(pnpm *),Bash(npx tsc*)${extraMcpAllow}`,
       "--disallowedTools",
       "Edit,Write,Bash(git push*),Bash(git commit*),Bash(git checkout*),Bash(git reset*),Bash(gh pr *),Bash(gh issue *)",
     );
@@ -35,10 +49,14 @@ export function buildClaudeCliArgs(input: WorkerTurnInput): string[] {
       "--permission-mode",
       "acceptEdits",
       "--allowedTools",
-      "Bash,Read,Edit,Write,Glob,Grep",
+      `Bash,Read,Edit,Write,Glob,Grep${extraMcpAllow}`,
       "--disallowedTools",
       "Bash(git push*),Bash(gh pr *),Bash(gh issue *)",
     );
+  }
+
+  if (mcpBridge?.configPath) {
+    args.push("--mcp-config", mcpBridge.configPath);
   }
 
   if (input.mandate.maxCostUsd > 0) {
@@ -237,14 +255,53 @@ export class ClaudeCodeDriver implements WorkerDriver {
   }
 
   async *runTurn(input: WorkerTurnInput, signal: AbortSignal): AsyncGenerator<WorkerStreamEvent> {
-    const args = buildClaudeCliArgs(input);
+    let tempMcpConfigPath: string | null = null;
+    let mcpBridge: { configPath: string; allowedMcpToolNames: string[] } | undefined;
+    if (input.mcpServers && input.mcpServers.length > 0) {
+      const discovered = await discoverBridgedMcpTools({
+        servers: input.mcpServers,
+        stage: input.stage,
+        cwd: input.worktreePath,
+        signal,
+      }).catch(() => ({ tools: [], apiSpecs: [], promptSummary: "" }));
+      if (discovered.tools.length > 0) {
+        const mcpServersJson: Record<string, unknown> = {};
+        for (const srv of input.mcpServers) {
+          if (srv.transport === "http" && srv.url) {
+            mcpServersJson[srv.name] = {
+              type: "http",
+              url: srv.url,
+              ...(srv.headers ? { headers: srv.headers } : {}),
+            };
+          } else if (srv.command) {
+            mcpServersJson[srv.name] = {
+              command: srv.command,
+              ...(srv.args?.length ? { args: srv.args } : {}),
+              ...(srv.env ? { env: srv.env } : {}),
+            };
+          }
+        }
+        tempMcpConfigPath = join(tmpdir(), `sw-claude-mcp-${input.stageRunId}.json`);
+        await writeFile(tempMcpConfigPath, JSON.stringify({ mcpServers: mcpServersJson }, null, 2), "utf8");
+        mcpBridge = {
+          configPath: tempMcpConfigPath,
+          allowedMcpToolNames: discovered.tools.map((t) => `mcp__${t.serverName}__${t.rawToolName}`),
+        };
+      }
+    }
+
+    const args = buildClaudeCliArgs(input, mcpBridge);
+    const extraReadOnly = [
+      ...(input.readOnlyPaths ?? []),
+      ...(tempMcpConfigPath ? [tempMcpConfigPath] : []),
+    ];
     const wrapped = wrapCommandWithOsSandbox({
       commandArgv: [this.binaryPath, ...args],
       worktreePath: input.worktreePath,
       rootRepoPath: input.rootRepoPath,
       mode: input.sandboxMode ?? "balanced",
       forbiddenPaths: input.mandate.forbiddenPaths,
-      readOnlyPaths: input.readOnlyPaths,
+      readOnlyPaths: extraReadOnly.length > 0 ? extraReadOnly : undefined,
       allowNetwork: (input.sandboxMode ?? "balanced") === "strict" ? false : true,
       engine: "claude",
       baseEnv: createSanitizedClaudeEnv(),
@@ -294,6 +351,9 @@ export class ClaudeCodeDriver implements WorkerDriver {
       }
     } finally {
       signal.removeEventListener("abort", onAbort);
+      if (tempMcpConfigPath) {
+        await rm(tempMcpConfigPath, { force: true }).catch(() => {});
+      }
     }
   }
 }

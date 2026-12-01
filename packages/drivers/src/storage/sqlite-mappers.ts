@@ -134,6 +134,23 @@ export function mapRepoRow(r: Record<string, unknown>): RepoConfig {
     allowedModelIds: r.allowed_model_ids_json
       ? (JSON.parse(String(r.allowed_model_ids_json)) as string[])
       : undefined,
+    skillsEnabled:
+      r.skills_enabled !== null && r.skills_enabled !== undefined
+        ? Boolean(r.skills_enabled)
+        : undefined,
+    pinnedSkillIds: r.pinned_skill_ids_json
+      ? (JSON.parse(String(r.pinned_skill_ids_json)) as string[])
+      : undefined,
+    disabledSkillIds: r.disabled_skill_ids_json
+      ? (JSON.parse(String(r.disabled_skill_ids_json)) as string[])
+      : undefined,
+    mcpEnabled:
+      r.mcp_enabled !== null && r.mcp_enabled !== undefined
+        ? Boolean(r.mcp_enabled)
+        : undefined,
+    enabledMcpServerIds: r.enabled_mcp_server_ids_json
+      ? (JSON.parse(String(r.enabled_mcp_server_ids_json)) as string[])
+      : undefined,
     autonomyPreset: normalizeAutonomyPreset(r.autonomy_preset),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),

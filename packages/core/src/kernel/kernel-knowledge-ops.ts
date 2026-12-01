@@ -140,8 +140,43 @@ export async function buildEnrichedWorkerPromptOp(
     if (pack?.trim()) surgicalContextPack = pack.trim();
   }
 
+  let skillsContext: string | undefined;
+  if (ctx.workspace.buildSkillsPromptPack && repo.skillsEnabled !== false) {
+    const skillPack = await ctx.workspace
+      .buildSkillsPromptPack({
+        repo,
+        worktreePath: options?.worktreePath ?? ticket.worktreePath ?? repo.rootPath,
+        title: ticket.title,
+        description: ticket.description,
+        allowedPaths: ticket.mandate.allowedPaths,
+        explicitSkillIds: ticket.inlineMemory.appliedSkillIds,
+      })
+      .catch(() => null);
+    if (skillPack) {
+      if (skillPack.formattedContext.trim()) {
+        skillsContext = skillPack.formattedContext.trim();
+      }
+      if (!options?.skipHitTracking && skillPack.matchedSkills.length > 0) {
+        const matchedIds = skillPack.matchedSkills.map((s) => s.id);
+        const prevIds = ticket.inlineMemory.appliedSkillIds ?? [];
+        if (matchedIds.some((id) => !prevIds.includes(id))) {
+          const mergedSkillIds = Array.from(new Set([...prevIds, ...matchedIds]));
+          const updatedTicket: Ticket = {
+            ...ticket,
+            inlineMemory: {
+              ...ticket.inlineMemory,
+              appliedSkillIds: mergedSkillIds,
+            },
+          };
+          await ctx.stateStore.saveTicket(updatedTicket).catch(() => {});
+        }
+      }
+    }
+  }
+
   return ctx.memory.buildWorkerPromptContext(ticket, stage, relatedMemory, {
     surgicalContextPack,
+    skillsContext,
     reviewEvidence: options?.reviewEvidence,
     worktreePath: options?.worktreePath,
     verificationCommands: repo.verificationCommands,

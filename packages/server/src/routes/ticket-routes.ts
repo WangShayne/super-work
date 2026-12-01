@@ -575,6 +575,8 @@ export function registerTicketRoutes(ctx: ServerRouteContext): void {
         attachments: enrichedAttachments,
         resolvedLinks: Array.isArray(body.resolvedLinks) ? body.resolvedLinks : undefined,
         mentionedPaths: Array.isArray(body.mentionedPaths) ? body.mentionedPaths : undefined,
+        alignedSpec: body.alignedSpec,
+        skillIds: Array.isArray(body.skillIds) ? body.skillIds.map(String) : undefined,
       });
       if (!body.previewOnly) {
         void kernel.tick();

@@ -2,6 +2,7 @@ import type { ApiWorkerPreset, ReasoningEffort, WorkerEngineId } from "./engine.
 import type { StageKind } from "./pipeline.ts";
 import type { ControlProbeStep } from "./probe.ts";
 import type { ReviewFinding } from "./review.ts";
+import type { WorkerMcpServerConfig } from "./system.ts";
 import type { Mandate } from "./ticket.ts";
 import type { SandboxMode } from "./verification.ts";
 
@@ -60,6 +61,9 @@ export interface WorkerTurnInput {
   cliArgsTemplate?: string;
   /** v1.9.0 Staged local image file paths for multimodal CLI / API workers (also added to readOnlyPaths). */
   imagePaths?: string[];
+  /** v1.9.5 Authorized external MCP servers & matched skill IDs for this turn. */
+  mcpServers?: WorkerMcpServerConfig[];
+  appliedSkillIds?: string[];
 }
 
 export type WatchdogSignalKind =

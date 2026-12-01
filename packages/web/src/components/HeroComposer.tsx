@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import {
   Bug,
+  Compass,
   Eye,
   FolderGit2,
   GitBranch,
@@ -14,8 +15,11 @@ import {
 } from "lucide-react";
 import { api } from "../api.ts";
 import { useI18n, type TranslationKey } from "../i18n.tsx";
+import { AlignStudioCard, SkillPickerPill } from "./composer/AlignStudioCard.tsx";
 import { RichContextStrip, useRichContextController } from "./context/RichContextStrip.tsx";
 import type {
+  AlignedDecisionItem,
+  AlignedSpecContract,
   AutonomyPreset,
   PublicModelProfile,
   RepoConfig,
@@ -23,6 +27,7 @@ import type {
   RepoStarterExample,
   RequirementIntakePlan,
   RequirementRouteKind,
+  SpecAlignResult,
 } from "../types.ts";
 import {
   AUTONOMY_PRESETS,
@@ -89,7 +94,9 @@ export function HeroComposer({
   const { locale, t } = useI18n();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [plan, setPlan] = useState<RequirementIntakePlan | null>(null);
-  const [busy, setBusy] = useState<"preview" | "run" | null>(null);
+  const [alignment, setAlignment] = useState<SpecAlignResult | null>(null);
+  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState<"preview" | "align" | "run" | null>(null);
   const [error, setError] = useState("");
   const [scopePaths, setScopePaths] = useState("");
   /** "auto" or a ModelProfile id. */
@@ -160,7 +167,7 @@ export function HeroComposer({
       ? new Set(repo.allowedModelIds)
       : null;
 
-  const buildPayload = () => ({
+  const buildPayload = (alignedSpec?: AlignedSpecContract) => ({
     repoId,
     // Scope paths become explicit `scope:<glob>` tokens, which core intake parses deterministically
     // into mandate.allowedPaths (packages/core/src/intake.ts extractScopeTags → inferModuleScopedPaths).
@@ -171,6 +178,8 @@ export function HeroComposer({
     ...(richCtx.attachments.length > 0 ? { attachments: richCtx.attachments } : {}),
     ...(richCtx.resolvedLinks.length > 0 ? { resolvedLinks: richCtx.resolvedLinks } : {}),
     ...(richCtx.mentionedPaths.length > 0 ? { mentionedPaths: richCtx.mentionedPaths } : {}),
+    ...(selectedSkillIds.length > 0 ? { skillIds: selectedSkillIds } : {}),
+    ...(alignedSpec ? { alignedSpec } : {}),
   });
 
   const onChangeText = (value: string, cursor?: number | null) => {
@@ -182,8 +191,10 @@ export function HeroComposer({
   const clearComposer = () => {
     dispatch({ type: "clear" });
     setScopePaths("");
+    setSelectedSkillIds([]);
     richCtx.clearRichContext();
     setPlan(null);
+    setAlignment(null);
     setError("");
   };
 
@@ -255,7 +266,30 @@ export function HeroComposer({
     }
   };
 
-  const handleRun = async () => {
+  const handleAlign = async (opts?: {
+    priorDecisions?: AlignedDecisionItem[];
+    requestDeeperRound?: boolean;
+  }) => {
+    if (!requirement || !repoId) return;
+    setBusy("align");
+    setError("");
+    try {
+      const res = await api.alignSpec({
+        repoId,
+        requirement: withScopeTokens(requirement, scope),
+        priorDecisions: opts?.priorDecisions,
+        requestDeeperRound: opts?.requestDeeperRound,
+        mentionedPaths: richCtx.mentionedPaths.length > 0 ? richCtx.mentionedPaths : undefined,
+      });
+      setAlignment(res.alignment);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleRun = async (alignedSpec?: AlignedSpecContract) => {
     if (!canRun) return;
     setBusy("run");
     setError("");
@@ -272,12 +306,14 @@ export function HeroComposer({
         });
         await onSubmitted("milestone");
       } else {
-        const res = await api.submitIntake(buildPayload());
+        const res = await api.submitIntake(buildPayload(alignedSpec));
         await onSubmitted(res.route);
       }
       dispatch({ type: "clear" });
+      setSelectedSkillIds([]);
       richCtx.clearRichContext();
       setPlan(null);
+      setAlignment(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -337,6 +373,18 @@ export function HeroComposer({
         </div>
 
         {repo && <RichContextStrip {...richCtx.stripProps} />}
+
+        {alignment && (
+          <AlignStudioCard
+            alignment={alignment}
+            busy={busy !== null}
+            onDeepen={(decisions) =>
+              void handleAlign({ priorDecisions: decisions, requestDeeperRound: true })
+            }
+            onLaunch={(contract) => void handleRun(contract)}
+            onClose={() => setAlignment(null)}
+          />
+        )}
 
         {plan && (
           <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/5 px-3 py-2 text-xs space-y-1.5">
@@ -447,12 +495,34 @@ export function HeroComposer({
               <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
               {t("composer.options")}
             </button>
+
+            {repo && (
+              <SkillPickerPill
+                repoId={repo.id}
+                selectedSkillIds={selectedSkillIds}
+                onChangeSkillIds={setSelectedSkillIds}
+              />
+            )}
           </div>
 
           <div className="flex items-center gap-2 ml-auto">
             <kbd className="hidden sm:inline text-[10px] text-zinc-600 font-mono">⌘⏎</kbd>
             {repo ? (
               <>
+                <button
+                  type="button"
+                  disabled={!requirement || busy !== null || releaseMode}
+                  title={t("align.btnTitle")}
+                  onClick={() => void handleAlign()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-200 text-xs font-medium disabled:opacity-40 transition"
+                >
+                  {busy === "align" ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  {t("align.btn")}
+                </button>
                 <button
                   type="button"
                   disabled={!requirement || busy !== null || releaseMode}

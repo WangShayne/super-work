@@ -81,7 +81,13 @@ import type {
   WorktreeGcResult,
   ModelConnectionTestResult,
   ModelDiscoveryResult,
+  AlignedDecisionItem,
+  DiscoveredSkillSummary,
   ModelEmpiricalStats,
+  PublicWorkerMcpServer,
+  SpecAlignInput,
+  SpecAlignResult,
+  TicketVisualDiffReport,
   ModelProfilePatch,
   ContextImageAttachment,
   ResolvedExternalLink,
@@ -1044,5 +1050,104 @@ export const api = {
     request<{ reload: SelfReloadState }>("/api/system/reload", {
       method: "POST",
       body: JSON.stringify(options ?? {}),
+    }),
+
+  // --- v1.9.5 Interactive Align Studio, Live Preview Visual Diff/Rework, Skills & MCP Bridge ---
+  alignSpec: (payload: SpecAlignInput) =>
+    request<{ alignment: SpecAlignResult }>("/api/specs/align", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  runTicketVisualDiff: (
+    ticketId: string,
+    payload?: { routePath?: string; viewportWidth?: number; viewportHeight?: number },
+  ) =>
+    request<{ report: TicketVisualDiffReport; ticket?: Ticket }>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/visual-diff`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload ?? {}),
+      },
+    ),
+
+  submitVisualRework: (
+    ticketId: string,
+    payload: {
+      annotatedImageBase64?: string;
+      instruction: string;
+      routePath?: string;
+      boxes?: Array<{ x: number; y: number; width: number; height: number; label?: string }>;
+      preferredModelId?: string;
+    },
+  ) =>
+    request<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ticketId)}/visual-rework`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  listSkills: (repoId?: string) =>
+    request<{
+      skills: DiscoveredSkillSummary[];
+      repoPolicy: {
+        repoId: string;
+        skillsEnabled: boolean;
+        pinnedSkillIds: string[];
+        disabledSkillIds: string[];
+      } | null;
+    }>(repoId ? `/api/skills?repoId=${encodeURIComponent(repoId)}` : "/api/skills"),
+
+  listWorkerMcpServers: () =>
+    request<{ servers: PublicWorkerMcpServer[] }>("/api/setup/mcp-servers"),
+
+  scanLocalMcpServers: (importNow = true) =>
+    request<{
+      discovered: PublicWorkerMcpServer[];
+      importedCount: number;
+      servers?: PublicWorkerMcpServer[];
+    }>("/api/setup/mcp-servers/scan-local", {
+      method: "POST",
+      body: JSON.stringify({ importNow }),
+    }),
+
+  upsertWorkerMcpServer: (payload: {
+    id?: string;
+    name: string;
+    transport: "stdio" | "http";
+    command?: string;
+    args?: string[];
+    env?: Record<string, string>;
+    url?: string;
+    headers?: Record<string, string>;
+    enabled?: boolean;
+    readOnlyFilter?: boolean;
+    repoIds?: string[];
+    clearSecrets?: boolean;
+  }) =>
+    request<{ server: PublicWorkerMcpServer; servers: PublicWorkerMcpServer[] }>(
+      "/api/setup/mcp-servers",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  deleteWorkerMcpServer: (id: string) =>
+    request<{ ok: boolean; servers: PublicWorkerMcpServer[] }>(
+      `/api/setup/mcp-servers/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
+
+  testWorkerMcpServer: (id: string) =>
+    request<{
+      ok: boolean;
+      latencyMs: number;
+      totalDiscovered?: number;
+      allowedTools: string[];
+      blockedMutationTools: string[];
+      blockedCount: number;
+      message: string;
+    }>(`/api/setup/mcp-servers/${encodeURIComponent(id)}/test`, {
+      method: "POST",
     }),
 };

@@ -30,15 +30,18 @@ export type { BrowserCheckRunner } from "./git-workspace-context.ts";
 export class GitWorktreeProvider implements WorkspaceProvider {
   private readonly worktreesDir: string;
   private readonly browserRunner: BrowserCheckRunner;
+  private readonly globalSkillsDir?: string;
 
   constructor(
     worktreesDir: string,
     options?: {
       browserRunner?: BrowserCheckRunner;
+      globalSkillsDir?: string;
     },
   ) {
     this.worktreesDir = resolve(worktreesDir);
     this.browserRunner = options?.browserRunner ?? ((url, cfg) => runCdpBrowserCheck(url, cfg));
+    this.globalSkillsDir = options?.globalSkillsDir;
   }
 
   private ctx(): GitWorkspaceContext {
@@ -949,5 +952,20 @@ export class GitWorktreeProvider implements WorkspaceProvider {
     if (rootRepoPath) {
       await runGit(["worktree", "prune"], rootRepoPath);
     }
+  }
+
+  async buildSkillsPromptPack(input: {
+    repo: RepoConfig;
+    worktreePath?: string;
+    title: string;
+    description: string;
+    allowedPaths?: string[];
+    explicitSkillIds?: string[];
+  }): Promise<{ formattedContext: string; matchedSkills: import("@super-work/core").DiscoveredSkillSummary[] }> {
+    const { buildTicketSkillsPromptPack } = await import("./skill-discovery.ts");
+    return buildTicketSkillsPromptPack({
+      ...input,
+      ...(this.globalSkillsDir !== undefined ? { globalSkillsDir: this.globalSkillsDir } : {}),
+    });
   }
 }

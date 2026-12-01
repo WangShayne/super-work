@@ -41,6 +41,12 @@ export interface RepoContractFile {
   /** v1.9.0 compliance allowlist: when enforceModelAllowlist is true, ONLY these profile IDs may run on this repo. */
   enforceModelAllowlist?: boolean;
   allowedModelIds?: string[];
+  /** v1.9.5 per-repo Skills & read-only MCP bridge controls. */
+  skillsEnabled?: boolean;
+  pinnedSkillIds?: string[];
+  disabledSkillIds?: string[];
+  mcpEnabled?: boolean;
+  enabledMcpServerIds?: string[];
 }
 
 export interface TaskBlueprint {
@@ -87,6 +93,12 @@ export interface RepoConfig {
   /** v1.9.0: Strict compliance lock — when true, triage/implement/review/vision/fallback cannot leave allowedModelIds. */
   enforceModelAllowlist?: boolean;
   allowedModelIds?: string[];
+  /** v1.9.5: Per-repo Skills & read-only Worker MCP controls. */
+  skillsEnabled?: boolean;
+  pinnedSkillIds?: string[];
+  disabledSkillIds?: string[];
+  mcpEnabled?: boolean;
+  enabledMcpServerIds?: string[];
   fallbackEngines?: WorkerEngineId[];
   autoCleanupWorktree?: boolean;
   verificationCommands?: string[];

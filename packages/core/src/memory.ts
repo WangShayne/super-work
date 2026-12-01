@@ -26,6 +26,10 @@ export interface WorkerPromptOptions {
   surgicalContextPack?: string;
   reviewEvidence?: ReviewEvidencePacket;
   worktreePath?: string;
+  /** v1.9.5 On-demand matched SKILL.md & AGENTS.md/CLAUDE.md guidance. */
+  skillsContext?: string;
+  /** v1.9.5 Summary of connected read-only external MCP tools available in this turn. */
+  mcpToolsSummary?: string;
 }
 
 const REVIEW_EVIDENCE_BASE_MAX_CHARS = 2800;
@@ -118,6 +122,21 @@ export class MemoryManager {
       );
     }
 
+    if (ticket.inlineMemory.alignedSpec) {
+      const spec = ticket.inlineMemory.alignedSpec;
+      const decisionLines = spec.decisions.map(
+        (d) => `- [R${d.round} · ${d.questionId}] ${d.question} -> **${d.answer}**`,
+      );
+      sections.push(
+        [
+          `\n## Aligned Specification Contract (Human-Approved Pre-Flight Decisions)`,
+          `Summary: ${spec.summary}`,
+          ...(decisionLines.length > 0 ? [`Agreed Decisions:\n${decisionLines.join("\n")}`] : []),
+          `Treat every agreed decision above as an authoritative design constraint during implementation and review.`,
+        ].join("\n"),
+      );
+    }
+
     sections.push(`\n## Mandate (Immutable Scope & Constraints)`);
     sections.push(`- Allowed paths: ${ticket.mandate.allowedPaths.join(", ") || "**"}`);
     sections.push(`- Forbidden paths: ${ticket.mandate.forbiddenPaths.join(", ")}`);
@@ -135,6 +154,14 @@ export class MemoryManager {
 
     if (opts.repoConventions?.trim()) {
       sections.push(`\n## Repository Engineering Conventions\n${opts.repoConventions.trim()}`);
+    }
+
+    if (opts.skillsContext?.trim()) {
+      sections.push(`\n## Active Domain Skills & Agent Guidelines\n${opts.skillsContext.trim()}`);
+    }
+
+    if (opts.mcpToolsSummary?.trim()) {
+      sections.push(`\n## Connected Read-Only External MCP Tools\n${opts.mcpToolsSummary.trim()}`);
     }
 
     if (opts.worktreePath?.trim() && (stage === "plan" || stage === "review")) {

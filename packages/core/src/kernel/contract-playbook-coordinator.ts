@@ -154,6 +154,22 @@ export async function syncRepoContractOp(
       contract.allowedModelIds !== undefined
         ? contract.allowedModelIds.map((s) => String(s).trim()).filter(Boolean)
         : repo.allowedModelIds,
+    skillsEnabled:
+      contract.skillsEnabled !== undefined ? Boolean(contract.skillsEnabled) : repo.skillsEnabled,
+    pinnedSkillIds:
+      contract.pinnedSkillIds !== undefined
+        ? contract.pinnedSkillIds.map((s) => String(s).trim()).filter(Boolean)
+        : repo.pinnedSkillIds,
+    disabledSkillIds:
+      contract.disabledSkillIds !== undefined
+        ? contract.disabledSkillIds.map((s) => String(s).trim()).filter(Boolean)
+        : repo.disabledSkillIds,
+    mcpEnabled:
+      contract.mcpEnabled !== undefined ? Boolean(contract.mcpEnabled) : repo.mcpEnabled,
+    enabledMcpServerIds:
+      contract.enabledMcpServerIds !== undefined
+        ? contract.enabledMcpServerIds.map((s) => String(s).trim()).filter(Boolean)
+        : repo.enabledMcpServerIds,
     contractSyncedHash: rawHash,
     contractSyncedAt: ts,
     updatedAt: ts,

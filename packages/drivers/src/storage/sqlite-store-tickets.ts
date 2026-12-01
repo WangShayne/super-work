@@ -32,8 +32,9 @@ export function upsertRepo(db: Database, repo: RepoConfig): void {
         delivery_gate_policy, risk_threshold, sensitive_paths_json, blueprints_json,
         verification_strategy,
         created_at, updated_at, implement_model_id, review_model_id, autonomy_preset,
-        control_model_id, enforce_model_allowlist, allowed_model_ids_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        control_model_id, enforce_model_allowlist, allowed_model_ids_json,
+        skills_enabled, pinned_skill_ids_json, disabled_skill_ids_json, mcp_enabled, enabled_mcp_server_ids_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         root_path = excluded.root_path,
@@ -74,6 +75,11 @@ export function upsertRepo(db: Database, repo: RepoConfig): void {
         control_model_id = excluded.control_model_id,
         enforce_model_allowlist = excluded.enforce_model_allowlist,
         allowed_model_ids_json = excluded.allowed_model_ids_json,
+        skills_enabled = excluded.skills_enabled,
+        pinned_skill_ids_json = excluded.pinned_skill_ids_json,
+        disabled_skill_ids_json = excluded.disabled_skill_ids_json,
+        mcp_enabled = excluded.mcp_enabled,
+        enabled_mcp_server_ids_json = excluded.enabled_mcp_server_ids_json,
         updated_at = excluded.updated_at`,
     )
     .run(
@@ -119,6 +125,11 @@ export function upsertRepo(db: Database, repo: RepoConfig): void {
       repo.controlModelId ?? null,
       repo.enforceModelAllowlist ? 1 : 0,
       repo.allowedModelIds ? JSON.stringify(repo.allowedModelIds) : null,
+      repo.skillsEnabled === undefined ? null : repo.skillsEnabled ? 1 : 0,
+      repo.pinnedSkillIds ? JSON.stringify(repo.pinnedSkillIds) : null,
+      repo.disabledSkillIds ? JSON.stringify(repo.disabledSkillIds) : null,
+      repo.mcpEnabled === undefined ? null : repo.mcpEnabled ? 1 : 0,
+      repo.enabledMcpServerIds ? JSON.stringify(repo.enabledMcpServerIds) : null,
     );
 }
 

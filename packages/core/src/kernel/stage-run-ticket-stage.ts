@@ -15,6 +15,7 @@ import {
   parseReviewReport,
 } from "../review.ts";
 import { buildStageToolProfile, extractWorkerClarificationRequest } from "../tool-profiler.ts";
+import { filterMcpServersForRepo } from "../worker-mcp-safety.ts";
 import type {
   InboxItem,
   ReviewReport,
@@ -433,6 +434,7 @@ export async function runTicketStageOp(
   const turnImagePaths = (ticket.inlineMemory.attachments ?? [])
     .map((a) => a.storagePath)
     .filter((p): p is string => Boolean(p));
+  const turnMcpServers = filterMcpServersForRepo(setupConfig?.workerMcpServers, repo);
   try {
     const stream = driver.runTurn(
       {
@@ -449,6 +451,7 @@ export async function runTicketStageOp(
         rootRepoPath: repo.rootPath,
         readOnlyPaths: stage === "implement" ? ticket.lockedTestPaths : undefined,
         ...(turnImagePaths.length > 0 ? { imagePaths: turnImagePaths } : {}),
+        ...(turnMcpServers.length > 0 ? { mcpServers: turnMcpServers } : {}),
       },
       abortController.signal,
     );

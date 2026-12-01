@@ -96,6 +96,10 @@ export interface PreviewSession {
   label: string;
   worktreePath: string;
   command: string;
+  /** v1.9.5: true when command was zero-config auto-detected from package.json / lockfiles. */
+  autoDetectedCommand?: boolean;
+  /** v1.9.5: detected UI framework label (e.g. 'vite', 'next', 'nuxt', 'vue-cli', 'astro', 'bun'). */
+  frameworkHint?: string;
   port: number;
   url: string;
   status: PreviewSessionStatus;
@@ -104,6 +108,44 @@ export interface PreviewSession {
   error?: string;
   startedAt: string;
   expiresAt: string;
+}
+
+export type SkillSourceScope = "repo" | "global";
+
+export interface DiscoveredSkillSummary {
+  id: string;
+  name: string;
+  description: string;
+  scope: SkillSourceScope;
+  sourcePath: string;
+  tags?: string[];
+}
+
+export type WorkerMcpTransport = "stdio" | "http";
+
+export interface WorkerMcpServerConfig {
+  id: string;
+  name: string;
+  transport: WorkerMcpTransport;
+  /** For stdio MCP server */
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  /** For HTTP JSON-RPC / Streamable HTTP MCP server */
+  url?: string;
+  headers?: Record<string, string>;
+  enabled: boolean;
+  /** Default true: filters out write/delete/mutate/push external side-effect tools. */
+  readOnlyFilter: boolean;
+  /** Optional repo allowlist (empty/undefined = available to all repos with mcpEnabled !== false). */
+  repoIds?: string[];
+  importedFrom?: "claude" | "cursor" | "codex" | "repo_mcp" | "manual";
+}
+
+export interface PublicWorkerMcpServer extends Omit<WorkerMcpServerConfig, "env" | "headers"> {
+  envKeys: string[];
+  headerKeys: string[];
+  hasSecrets: boolean;
 }
 
 export interface ManagedWorktreeItem {
@@ -195,6 +237,8 @@ export interface SystemSetupConfig {
   reviewModelId?: string;
   /** Self-hosted or cloud GitLab instance connections shared across repositories on the same host. */
   gitlabConnections?: GitLabHostConnection[];
+  /** v1.9.5 External MCP servers bridged (read-only filtered by default) into inner coding/review workers. */
+  workerMcpServers?: WorkerMcpServerConfig[];
   notifications?: NotificationConfig;
   updatedAt: string;
 }
@@ -213,9 +257,11 @@ export interface PublicSetupStatus {
     | "apiWorkerProfile"
     | "modelProfiles"
     | "gitlabConnections"
+    | "workerMcpServers"
   > & {
     modelProfiles?: PublicModelProfile[];
     gitlabConnections?: PublicGitLabHostConnection[];
+    workerMcpServers?: PublicWorkerMcpServer[];
     claudeProfile?: PublicEngineProfile<EngineModelProfile>;
     codexProfile?: PublicEngineProfile<EngineModelProfile>;
     opencodeProfile?: PublicEngineProfile<EngineModelProfile>;

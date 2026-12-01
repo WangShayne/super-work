@@ -37,3 +37,7 @@ export * from "./repo-autodetect.ts";
 export * from "./model-registry.ts";
 export * from "./model-leaderboard.ts";
 export * from "./rich-context.ts";
+export * from "./align-studio.ts";
+export * from "./preview-autodetect.ts";
+export * from "./skill-matcher.ts";
+export * from "./worker-mcp-safety.ts";

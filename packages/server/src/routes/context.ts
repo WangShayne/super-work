@@ -1,4 +1,8 @@
-import { normalizeSystemSetupConfig, toPublicModelProfile } from "@super-work/core";
+import {
+  normalizeSystemSetupConfig,
+  toPublicModelProfile,
+  toPublicWorkerMcpServer,
+} from "@super-work/core";
 import type {
   ArtifactStore,
   CliScanReport,
@@ -88,6 +92,7 @@ export function toPublicSetupStatus(
     llmApiKey,
     modelProfiles,
     gitlabConnections,
+    workerMcpServers,
     notifications,
     claudeProfile,
     codexProfile,
@@ -114,6 +119,7 @@ export function toPublicSetupStatus(
         hasAccessToken: Boolean(accessToken?.trim()),
         ...(maskApiKey(accessToken) ? { maskedAccessToken: maskApiKey(accessToken) } : {}),
       })),
+      workerMcpServers: (workerMcpServers ?? []).map(toPublicWorkerMcpServer),
       ...(claudeProfile ? { claudeProfile: maskProfile(claudeProfile) } : {}),
       ...(codexProfile ? { codexProfile: maskProfile(codexProfile) } : {}),
       ...(opencodeProfile ? { opencodeProfile: maskProfile(opencodeProfile) } : {}),

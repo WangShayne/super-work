@@ -171,7 +171,10 @@ export function NeedsYouCard({
           return next;
         });
       } else {
-        const res = await api.startPreview({ ticketId: item.ticketId, candidateId });
+        const res = await api.startPreview({
+          ticketId: item.ticketId,
+          ...(candidateId !== "__main__" ? { candidateId } : { ttlMinutes: 15 }),
+        });
         setPreviews((p) => ({ ...p, [key]: res.preview }));
       }
     } catch (err) {
@@ -504,15 +507,37 @@ export function NeedsYouCard({
           {t("inbox.reject")}
         </button>
         {item.kind === "outbox_signoff" && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void act("approved", "local_merge")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 text-xs font-medium disabled:opacity-50 transition"
-          >
-            <GitMerge className="w-3.5 h-3.5" />
-            {t("inbox.approveLocalMerge")}
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={previewBusy === "__main__"}
+              onClick={() => void togglePreview("__main__")}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky-500/35 bg-zinc-950/80 hover:bg-zinc-900 text-sky-300 text-xs font-medium disabled:opacity-50 transition"
+            >
+              {previews.__main__ ? <Square className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+              {previews.__main__ ? t("preview.stopBtn") : t("preview.openPodBtn")}
+            </button>
+            {previews.__main__ && (
+              <a
+                href={previews.__main__.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-500/15 border border-sky-500/30 font-mono text-[11px] text-sky-200 hover:underline"
+              >
+                :{previews.__main__.port}
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void act("approved", "local_merge")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 text-xs font-medium disabled:opacity-50 transition"
+            >
+              <GitMerge className="w-3.5 h-3.5" />
+              {t("inbox.approveLocalMerge")}
+            </button>
+          </>
         )}
         {canExpandMandate && (
           <button
