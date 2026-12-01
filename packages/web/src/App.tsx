@@ -1,11 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api.ts";
+import { api, hasPendingPairCodeInUrl } from "./api.ts";
 import type { EngineRoomSection, EngineRoomTarget } from "./components/EngineRoomPanel.tsx";
 import type { ResolveHandler } from "./components/NeedsYouCard.tsx";
 import { HeaderBar, type MainTab } from "./components/HeaderBar.tsx";
 import {
   PocketBottomTabBar,
   PocketPairingGateModal,
+  PocketPwaInstallBanner,
+  type PocketMobileAnchor,
 } from "./components/pocket/PocketMobileShell.tsx";
 import { DeleteRepoModal } from "./components/repo/DeleteRepoModal.tsx";
 import { ProjectCapsuleBar } from "./components/repo/ProjectCapsuleBar.tsx";
@@ -54,6 +56,7 @@ export function App() {
   const initialSelection = useMemo(() => readInitialRepoSelection(), []);
   const [sseGraceElapsed, setSseGraceElapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<MainTab>("home");
+  const [mobileAnchor, setMobileAnchor] = useState<PocketMobileAnchor>("dispatch");
   const [repos, setRepos] = useState<RepoConfig[]>([]);
   const [selectedRepoId, setSelectedRepoId] = useState(initialSelection.selectedRepoId);
   const [targetRepoId, setTargetRepoId] = useState(initialSelection.targetRepoId);
@@ -195,6 +198,7 @@ export function App() {
   );
 
   useEffect(() => {
+    if (hasPendingPairCodeInUrl()) return;
     void refreshAll(selectedRepoId || undefined);
   }, [selectedRepoId, refreshAll]);
 
@@ -287,7 +291,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col pb-16 md:pb-0">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col pb-20 md:pb-0">
       <HeaderBar
         activeTab={activeTab}
         onChangeTab={setActiveTab}
@@ -324,6 +328,8 @@ export function App() {
         onSelectRepo={selectRepo}
         onOpenAddRepo={() => setAddRepoOpen(true)}
       />
+
+      <PocketPwaInstallBanner />
 
       <main className="flex-1">
         <Suspense fallback={null}>
@@ -388,23 +394,21 @@ export function App() {
       <PocketPairingGateModal onPaired={refresh} />
       <PocketBottomTabBar
         activeTab={activeTab}
+        activeAnchor={mobileAnchor}
         pendingInboxCount={pendingInboxCount}
         workingCount={liveStats.totals.workingCount}
         onSelectTab={(tab, anchor) => {
           setActiveTab(tab);
           if (anchor) {
+            setMobileAnchor(anchor);
             window.setTimeout(() => {
               const targetId =
                 anchor === "needs_you"
                   ? "pocket-needs-you-anchor"
                   : anchor === "dispatch"
                     ? "pocket-dispatch-anchor"
-                    : undefined;
-              if (targetId) {
-                document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth" });
-              } else {
-                window.scrollTo({ top: 320, behavior: "smooth" });
-              }
+                    : "pocket-live-anchor";
+              document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth" });
             }, 60);
           }
         }}

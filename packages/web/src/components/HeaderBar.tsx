@@ -122,11 +122,11 @@ export function HeaderBar({
           )}
         </div>
 
-        {/* Center: floating pill tablist */}
+        {/* Center: floating pill tablist (desktop/tablet; mobile uses PocketBottomTabBar) */}
         <div
           role="tablist"
           aria-label={t("header.mainNav")}
-          className="order-last sm:order-none w-full sm:w-auto flex justify-center bg-zinc-900/80 border border-zinc-800/80 rounded-full p-0.5"
+          className="hidden md:flex justify-center bg-zinc-900/80 border border-zinc-800/80 rounded-full p-0.5"
         >
           {tabs.map(({ id, label, icon: Icon, badge }) => (
             <button

@@ -27,7 +27,12 @@ import type { ServerRouteContext } from "./context.ts";
 export interface CrossRepoPocketRouteDeps {
   imBridge: ImBridgeManager;
   pocketManager: PocketPairingManager;
-  getServerBindInfo?: () => { host: string; port: number };
+  getServerBindInfo?: () => {
+    host: string;
+    port: number;
+    httpsPort?: number;
+    caCertPem?: string;
+  };
 }
 
 async function readOrInitSetup(
@@ -509,6 +514,20 @@ export function registerCrossRepoPocketRoutes(
   // 4. Pocket Command Center Pairing & Network Management (`Q6` + `Q7`)
   // ==========================================================================
 
+  app.get("/api/pocket/ca.crt", (c) => {
+    const caCertPem = deps.getServerBindInfo?.().caCertPem;
+    if (!caCertPem) {
+      return c.text("Pocket local Root CA is not available on this host.", 404);
+    }
+    return new Response(caCertPem, {
+      headers: {
+        "Content-Type": "application/x-x509-ca-cert",
+        "Content-Disposition": 'attachment; filename="super-work-pocket-ca.crt"',
+        "Cache-Control": "no-cache",
+      },
+    });
+  });
+
   app.get("/api/pocket/status", async (c) => {
     const bindInfo = deps.getServerBindInfo?.() ?? {
       host: process.env.HOST?.trim() || "127.0.0.1",
@@ -521,6 +540,7 @@ export function registerCrossRepoPocketRoutes(
     const lanListenActive = !isLoopbackAddress(bindInfo.host);
     const candidateEndpoints = discoverPocketCandidateUrls({
       port: bindInfo.port,
+      httpsPort: bindInfo.httpsPort,
       preferTailscale: network.preferTailscale,
       customPublicUrl: network.customPublicUrl,
     });
@@ -528,6 +548,9 @@ export function registerCrossRepoPocketRoutes(
       network,
       listeningHost: bindInfo.host,
       listeningPort: bindInfo.port,
+      httpsPort: bindInfo.httpsPort,
+      caCertAvailable: Boolean(bindInfo.caCertPem),
+      caCertDownloadPath: bindInfo.caCertPem ? "/api/pocket/ca.crt" : undefined,
       lanListenActive,
       needsDaemonReload: network.enabled !== lanListenActive,
       candidateEndpoints,
@@ -550,10 +573,13 @@ export function registerCrossRepoPocketRoutes(
     const lanListenActive = !isLoopbackAddress(bindInfo.host);
     return c.json({
       network: updated,
+      httpsPort: bindInfo.httpsPort,
+      caCertAvailable: Boolean(bindInfo.caCertPem),
       lanListenActive,
       needsDaemonReload: updated.enabled !== lanListenActive,
       candidateEndpoints: discoverPocketCandidateUrls({
         port: bindInfo.port,
+        httpsPort: bindInfo.httpsPort,
         preferTailscale: updated.preferTailscale,
         customPublicUrl: updated.customPublicUrl,
       }),
@@ -570,6 +596,7 @@ export function registerCrossRepoPocketRoutes(
     };
     const challenge = await pocketManager.createPairingChallenge({
       port: bindInfo.port,
+      httpsPort: bindInfo.httpsPort,
       preferredBaseUrl: body.preferredBaseUrl,
     });
     return c.json(challenge);

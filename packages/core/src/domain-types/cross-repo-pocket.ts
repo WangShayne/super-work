@@ -226,6 +226,7 @@ export interface PocketCandidateEndpoint {
   kind: "tailscale" | "lan" | "custom" | "local";
   baseUrl: string;
   pairUrl: string;
+  https?: boolean;
 }
 
 export interface PocketPairingChallenge {
@@ -255,6 +256,9 @@ export interface PocketStatusSummary {
   network: PocketNetworkConfig;
   listeningHost: string;
   listeningPort: number;
+  httpsPort?: number;
+  caCertAvailable?: boolean;
+  caCertDownloadPath?: string;
   lanListenActive: boolean;
   needsDaemonReload: boolean;
   candidateEndpoints: Array<Omit<PocketCandidateEndpoint, "pairUrl">>;

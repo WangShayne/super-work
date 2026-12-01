@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
+  Download,
   Loader2,
   MessageSquare,
   Plus,
@@ -263,9 +264,21 @@ export function PocketAndImStudio({ repos }: PocketAndImStudioProps) {
             <p className="text-[11px] text-zinc-500 mt-0.5">{t("pocket.networkHint")}</p>
           </div>
           {pocket && (
-            <span className="px-2 py-0.5 rounded-full border border-zinc-700 bg-zinc-900 font-mono text-[10px] text-zinc-300">
-              {pocket.listeningHost}:{pocket.listeningPort}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="px-2 py-0.5 rounded-full border border-zinc-700 bg-zinc-900 font-mono text-[10px] text-zinc-300">
+                {pocket.listeningHost}:{pocket.listeningPort}
+                {pocket.httpsPort ? ` · HTTPS :${pocket.httpsPort}` : ""}
+              </span>
+              {pocket.caCertAvailable && (
+                <a
+                  href="/api/pocket/ca.crt"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-indigo-500/35 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-200 text-[10px] font-medium"
+                >
+                  <Download className="w-3 h-3" />
+                  CA.crt
+                </a>
+              )}
+            </div>
           )}
         </div>
 

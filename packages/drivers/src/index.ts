@@ -25,6 +25,7 @@ export * from "./im/feishu-ws-codec.ts";
 export * from "./im/telegram-slack-adapters.ts";
 export * from "./im/im-bridge-manager.ts";
 export * from "./pocket/pocket-pairing-manager.ts";
+export * from "./pocket/pocket-tls.ts";
 export * from "./workers/mock-driver.ts";
 export * from "./workers/claude-code-driver.ts";
 export * from "./workers/codex-driver.ts";

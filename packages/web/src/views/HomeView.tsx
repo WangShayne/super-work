@@ -167,8 +167,9 @@ export function HomeView({
         />
       </div>
 
-      {pending.length > 0 && (
-        <section id="pocket-needs-you-anchor" className="space-y-4" aria-label={t("needs.title")}>
+      <div id="pocket-needs-you-anchor">
+        {pending.length > 0 && (
+          <section className="space-y-4" aria-label={t("needs.title")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-zinc-100">
               {t("needs.title")}{" "}
@@ -229,10 +230,11 @@ export function HomeView({
               ))}
             </div>
           ))}
-        </section>
-      )}
+          </section>
+        )}
+      </div>
 
-      <section className="space-y-3" aria-label={t("live.title")}>
+      <section id="pocket-live-anchor" className="space-y-3" aria-label={t("live.title")}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-zinc-100">{t("live.title")}</h2>
           <div className="inline-flex rounded-full border border-zinc-800/80 bg-zinc-900/80 p-0.5 text-[11px]">

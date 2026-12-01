@@ -33,6 +33,8 @@ import {
   assertSafeHostBinding,
   buildControlPlaneLLMFromSetup,
   createMainstreamCliDrivers,
+  ensurePocketTlsBundle,
+  isLoopbackAddress,
   resolveSmartDataDir,
   rotateDaemonLogIfNeeded,
   runGit,
@@ -238,6 +240,10 @@ export async function startDaemon(options?: {
   }
 
   let activePort = port;
+  let activeHttpsPort: number | undefined;
+  const tlsBundle = !isCanaryMode
+    ? await ensurePocketTlsBundle(join(dataDir, "tls")).catch(() => null)
+    : null;
   const app = createServerApp({
     kernel,
     stateStore,
@@ -248,7 +254,12 @@ export async function startDaemon(options?: {
     imBridge,
     pocketManager,
     dataDir,
-    getServerBindInfo: () => ({ host, port: activePort }),
+    getServerBindInfo: () => ({
+      host,
+      port: activePort,
+      httpsPort: activeHttpsPort,
+      caCertPem: tlsBundle?.caCertPem,
+    }),
     authToken,
     webDistDir,
   });
@@ -285,6 +296,35 @@ export async function startDaemon(options?: {
   });
   activePort = server.port ?? port;
 
+  let httpsServer: ReturnType<typeof Bun.serve> | undefined;
+  if (!isCanaryMode && !isLoopbackAddress(host) && tlsBundle) {
+    const desiredHttpsPort =
+      port === 0 ? 0 : Number(process.env.HTTPS_PORT ?? activePort + 1);
+    try {
+      httpsServer = Bun.serve({
+        hostname: host,
+        port: desiredHttpsPort,
+        tls: {
+          cert: tlsBundle.serverCertPem,
+          key: tlsBundle.serverKeyPem,
+        },
+        fetch(req, srv) {
+          const peerIp = srv.requestIP(req)?.address ?? "";
+          const headers = new Headers(req.headers);
+          headers.set("x-super-work-peer-ip", peerIp);
+          headers.set("x-super-work-proto", "https");
+          return app.fetch(new Request(req, { headers }));
+        },
+        idleTimeout: 120,
+      });
+      activeHttpsPort = httpsServer.port ?? desiredHttpsPort;
+    } catch (err) {
+      console.warn(
+        `[super-work] Optional HTTPS Pocket listener on :${desiredHttpsPort} unavailable (${err instanceof Error ? err.message : String(err)})`,
+      );
+    }
+  }
+
   const stop = async () => {
     detachNotifications();
     detachImBridge();
@@ -292,6 +332,7 @@ export async function startDaemon(options?: {
     gitlabPoller.stop();
     await kernel.stop();
     server.stop(true);
+    httpsServer?.stop(true);
     stateStore.close();
   };
   stopDaemonFn = stop;

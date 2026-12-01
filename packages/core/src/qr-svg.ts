@@ -235,6 +235,8 @@ export function encodeQrMatrix(text: string): boolean[][] {
   }
   for (let i = 0; i < 8; i++) {
     setFunc(8, size - 1 - i, false);
+  }
+  for (let i = 0; i < 7; i++) {
     setFunc(size - 1 - i, 8, false);
   }
 
@@ -277,16 +279,23 @@ export function encodeQrMatrix(text: string): boolean[][] {
     }
   }
 
-  // Write Format Information for ECC-L (`01`) + Mask 0 (`000`)
+  // Write Format Information for ECC-L (`01`) + Mask 0 (`000`) per ISO/IEC 18004 Section 8.9 (bit 14 MSB -> bit 0 LSB)
   const fmt = computeFormatBits(0b01, 0);
-  for (let i = 0; i <= 5; i++) modules[8]![i] = ((fmt >>> i) & 1) === 1;
-  modules[8]![7] = ((fmt >>> 6) & 1) === 1;
-  modules[8]![8] = ((fmt >>> 7) & 1) === 1;
-  modules[7]![8] = ((fmt >>> 8) & 1) === 1;
-  for (let i = 9; i < 15; i++) modules[14 - i]![8] = ((fmt >>> i) & 1) === 1;
-
-  for (let i = 0; i < 8; i++) modules[size - 1 - i]![8] = ((fmt >>> i) & 1) === 1;
-  for (let i = 8; i < 15; i++) modules[8]![size - 15 + i] = ((fmt >>> i) & 1) === 1;
+  const topLeftFormatCoords: Array<[number, number]> = [
+    [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+    [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8],
+  ];
+  const splitFormatCoords: Array<[number, number]> = [
+    [size - 1, 8], [size - 2, 8], [size - 3, 8], [size - 4, 8], [size - 5, 8], [size - 6, 8], [size - 7, 8],
+    [8, size - 8], [8, size - 7], [8, size - 6], [8, size - 5], [8, size - 4], [8, size - 3], [8, size - 2], [8, size - 1],
+  ];
+  for (let idx = 0; idx < 15; idx++) {
+    const bit = ((fmt >>> (14 - idx)) & 1) === 1;
+    const [r1, c1] = topLeftFormatCoords[idx]!;
+    const [r2, c2] = splitFormatCoords[idx]!;
+    modules[r1]![c1] = bit;
+    modules[r2]![c2] = bit;
+  }
 
   return modules;
 }
@@ -296,7 +305,7 @@ export function renderQrSvg(
   options?: { margin?: number; darkColor?: string; lightColor?: string },
 ): string {
   const matrix = encodeQrMatrix(text);
-  const margin = options?.margin ?? 3;
+  const margin = options?.margin ?? 4;
   const dark = options?.darkColor ?? "#18181b";
   const light = options?.lightColor ?? "#ffffff";
   const total = matrix.length + margin * 2;

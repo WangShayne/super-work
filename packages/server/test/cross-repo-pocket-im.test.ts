@@ -20,6 +20,7 @@ import {
   decodeFeishuWsFrame,
   encodeFeishuWsFrame,
   encodeRgbaPng,
+  ensurePocketTlsBundle,
   isPrivateLanIpv4,
   isTailscaleIpv4,
   runGit,
@@ -221,6 +222,7 @@ async function createMultiRepoFixture() {
   });
 
   return {
+    root,
     app,
     kernel,
     stateStore,
@@ -606,7 +608,8 @@ describe("v2.0.0 Features — Cross-Repo Full-Stack Orchestration, Two-Way IM & 
   });
 
   test("4. Pocket Command Center: Loopback Zero-Friction, Non-Loopback Auth Fence, Single-Use QR/PIN Exchange & 1-Click Revoke", async () => {
-    const { app } = await createMultiRepoFixture();
+    const { app, root, kernel, stateStore, artifactStore, pocketManager, imBridge } =
+      await createMultiRepoFixture();
     expect(isTailscaleIpv4("100.64.0.1")).toBe(true);
     expect(isTailscaleIpv4("192.168.1.20")).toBe(false);
     expect(isPrivateLanIpv4("192.168.1.20")).toBe(true);
@@ -689,5 +692,64 @@ describe("v2.0.0 Features — Cross-Repo Full-Stack Orchestration, Two-Way IM & 
       },
     });
     expect(afterRevokeRes.status).toBe(401);
+
+    // 4F. Local Root CA + SAN Leaf TLS bundle & cross-origin ?token= HTTPS cookie sync for standalone PWA
+    const tlsDir = join(root, "tls-test");
+    const bundle = await ensurePocketTlsBundle(tlsDir, ["10.10.10.19", "100.88.10.5"]);
+    expect(bundle).not.toBeNull();
+    expect(bundle!.caCertPem).toContain("BEGIN CERTIFICATE");
+    expect(bundle!.serverCertPem).toContain("BEGIN CERTIFICATE");
+
+    const tlsApp = createServerApp({
+      kernel,
+      stateStore,
+      artifactStore,
+      pocketManager,
+      imBridge,
+      allowTestPeerIpHeader: true,
+      getServerBindInfo: () => ({
+        host: "0.0.0.0",
+        port: 4318,
+        httpsPort: 4319,
+        caCertPem: bundle!.caCertPem,
+      }),
+    });
+
+    // Unpaired phone on LAN can download public Root CA `.crt` without 401
+    const caRes = await tlsApp.request("/api/pocket/ca.crt", {
+      headers: { "x-super-work-test-peer-ip": "10.10.10.59" },
+    });
+    expect(caRes.status).toBe(200);
+    expect(caRes.headers.get("content-type")).toBe("application/x-x509-ca-cert");
+    expect(await caRes.text()).toContain("BEGIN CERTIFICATE");
+
+    // Re-pair and verify cross-origin HTTPS `?token=swd_...` automatically plants `Secure` sw_pocket_token cookie
+    const pair2 = (await (
+      await tlsApp.request("/api/pocket/pair", {
+        method: "POST",
+        headers: { "x-super-work-test-peer-ip": "127.0.0.1" },
+      })
+    ).json()) as { shortPin: string; candidateUrls: Array<{ https?: boolean }> };
+    expect(pair2.candidateUrls.some((c) => c.https === true)).toBe(true);
+    const exch2 = (await (
+      await tlsApp.request("/api/pocket/pair/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-super-work-test-peer-ip": "10.10.10.59" },
+        body: JSON.stringify({ code: pair2.shortPin }),
+      })
+    ).json()) as { deviceToken: string };
+    const httpsHandoffRes = await tlsApp.request(
+      `/api/health?token=${encodeURIComponent(exch2.deviceToken)}`,
+      {
+        headers: {
+          "x-super-work-test-peer-ip": "10.10.10.59",
+          "x-super-work-proto": "https",
+        },
+      },
+    );
+    expect(httpsHandoffRes.status).toBe(200);
+    const syncedCookie = httpsHandoffRes.headers.get("set-cookie") ?? "";
+    expect(syncedCookie).toContain("sw_pocket_token=");
+    expect(syncedCookie).toContain("Secure");
   });
 });

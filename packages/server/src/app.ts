@@ -58,7 +58,12 @@ export interface ServerAppDeps {
   imBridge?: ImBridgeManager;
   pocketManager?: PocketPairingManager;
   dataDir?: string;
-  getServerBindInfo?: () => { host: string; port: number };
+  getServerBindInfo?: () => {
+    host: string;
+    port: number;
+    httpsPort?: number;
+    caCertPem?: string;
+  };
   allowTestPeerIpHeader?: boolean;
 }
 
@@ -164,7 +169,8 @@ export function createServerApp(deps: ServerAppDeps): Hono {
       c.req.method === "OPTIONS" ||
       c.req.path.startsWith("/api/webhooks/") ||
       c.req.path.startsWith("/api/im/webhook/") ||
-      c.req.path === "/api/pocket/pair/exchange"
+      c.req.path === "/api/pocket/pair/exchange" ||
+      c.req.path === "/api/pocket/ca.crt"
     ) {
       return next();
     }
@@ -182,11 +188,22 @@ export function createServerApp(deps: ServerAppDeps): Hono {
     const deviceCandidate =
       [bearer, queryToken, cookieToken].find((t) => t.startsWith("swd_")) ?? "";
 
+    const syncDeviceCookieIfNeeded = (token: string) => {
+      if (cookieToken === token) return;
+      const isHttps =
+        c.req.header("x-super-work-proto") === "https" || c.req.url.startsWith("https://");
+      c.header(
+        "Set-Cookie",
+        `sw_pocket_token=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=2592000${isHttps ? "; Secure" : ""}`,
+      );
+    };
+
     if (expectedToken) {
       if (bearer === expectedToken || queryToken === expectedToken) {
         return next();
       }
       if (deviceCandidate && (await pocketManager.verifyDeviceToken(deviceCandidate, peerIp))) {
+        syncDeviceCookieIfNeeded(deviceCandidate);
         return next();
       }
       return c.json({ error: "Unauthorized" }, 401);
@@ -194,6 +211,7 @@ export function createServerApp(deps: ServerAppDeps): Hono {
 
     if (!isLoopback) {
       if (deviceCandidate && (await pocketManager.verifyDeviceToken(deviceCandidate, peerIp))) {
+        syncDeviceCookieIfNeeded(deviceCandidate);
         return next();
       }
       return c.json(
@@ -462,6 +480,23 @@ export function createServerApp(deps: ServerAppDeps): Hono {
       if (candidate.startsWith(resolvedDist) && existsSync(candidate)) {
         const file = Bun.file(candidate);
         if (await file.exists()) {
+          if (reqPath === "/sw.js") {
+            return new Response(file, {
+              headers: {
+                "Content-Type": "application/javascript; charset=utf-8",
+                "Cache-Control": "no-cache",
+                "Service-Worker-Allowed": "/",
+              },
+            });
+          }
+          if (reqPath === "/manifest.webmanifest") {
+            return new Response(file, {
+              headers: {
+                "Content-Type": "application/manifest+json; charset=utf-8",
+                "Cache-Control": "no-cache",
+              },
+            });
+          }
           return new Response(file);
         }
       }

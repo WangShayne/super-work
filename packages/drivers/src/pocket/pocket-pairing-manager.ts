@@ -64,11 +64,12 @@ export function isLoopbackAddress(addr?: string | null): boolean {
 /** Discovers candidate Tailscale / LAN / custom / local URLs for Pocket QR Pairing. */
 export function discoverPocketCandidateUrls(options: {
   port: number;
+  httpsPort?: number;
   preferTailscale?: boolean;
   customPublicUrl?: string;
   interfacesOverride?: ReturnType<typeof networkInterfaces>;
 }): Array<Omit<PocketCandidateEndpoint, "pairUrl">> {
-  const { port, preferTailscale = true, customPublicUrl } = options;
+  const { port, httpsPort, preferTailscale = true, customPublicUrl } = options;
   const nets = options.interfacesOverride ?? networkInterfaces();
   const tailscaleIps: string[] = [];
   const lanIps: string[] = [];
@@ -102,6 +103,14 @@ export function discoverPocketCandidateUrls(options: {
         kind: "tailscale",
         baseUrl: `http://${ip}:${port}`,
       });
+      if (httpsPort) {
+        results.push({
+          label: `HTTPS PWA · Tailscale (${ip}:${httpsPort})`,
+          kind: "tailscale",
+          baseUrl: `https://${ip}:${httpsPort}`,
+          https: true,
+        });
+      }
     }
   };
   const pushLan = () => {
@@ -111,6 +120,14 @@ export function discoverPocketCandidateUrls(options: {
         kind: "lan",
         baseUrl: `http://${ip}:${port}`,
       });
+      if (httpsPort) {
+        results.push({
+          label: `HTTPS PWA · LAN (${ip}:${httpsPort})`,
+          kind: "lan",
+          baseUrl: `https://${ip}:${httpsPort}`,
+          https: true,
+        });
+      }
     }
   };
 
@@ -204,6 +221,7 @@ export class PocketPairingManager {
 
   async createPairingChallenge(input?: {
     port?: number;
+    httpsPort?: number;
     preferredBaseUrl?: string;
   }): Promise<PocketPairingChallenge> {
     this.pruneExpiredChallenges();
@@ -218,6 +236,7 @@ export class PocketPairingManager {
 
     const baseCandidates = discoverPocketCandidateUrls({
       port,
+      httpsPort: input?.httpsPort,
       preferTailscale: netCfg.preferTailscale,
       customPublicUrl: netCfg.customPublicUrl,
     });

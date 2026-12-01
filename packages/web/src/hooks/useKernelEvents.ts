@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getAuthToken } from "../api.ts";
+import { getAuthToken, hasPendingPairCodeInUrl } from "../api.ts";
 import type { LiveEventLogEntry } from "../types.ts";
 import { appendBoundedTicketEvent, parseKernelLiveEvent } from "../utils/liveStream.ts";
 
@@ -49,12 +49,24 @@ export function useKernelEvents(onRefresh: () => void): {
   const [sseConnected, setSseConnected] = useState(false);
   const [liveEvents, setLiveEvents] = useState<LiveEventLogEntry[]>([]);
   const [eventRevision, setEventRevision] = useState(0);
+  const [authToken, setAuthTokenState] = useState(() => getAuthToken() ?? "");
   const refreshRef = useRef(onRefresh);
   refreshRef.current = onRefresh;
 
   useEffect(() => {
-    const token = getAuthToken();
-    const es = new EventSource(token ? `/api/events?token=${encodeURIComponent(token)}` : "/api/events");
+    const syncAuth = () => setAuthTokenState(getAuthToken() ?? "");
+    window.addEventListener("super-work:auth-changed", syncAuth);
+    return () => window.removeEventListener("super-work:auth-changed", syncAuth);
+  }, []);
+
+  useEffect(() => {
+    if (!authToken && hasPendingPairCodeInUrl()) {
+      setSseConnected(false);
+      return;
+    }
+    const es = new EventSource(
+      authToken ? `/api/events?token=${encodeURIComponent(authToken)}` : "/api/events",
+    );
     let openedOnce = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let lastWorkerBumpAt = 0;
@@ -123,7 +135,7 @@ export function useKernelEvents(onRefresh: () => void): {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       es.close();
     };
-  }, []);
+  }, [authToken]);
 
   return { sseConnected, liveEvents, eventRevision };
 }

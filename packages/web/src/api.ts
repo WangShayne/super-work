@@ -113,12 +113,25 @@ import type {
   PocketStatusSummary,
 } from "./types.ts";
 
+export function hasPendingPairCodeInUrl(): boolean {
+  try {
+    return Boolean(new URLSearchParams(window.location.search).get("pairCode")?.trim());
+  } catch {
+    return false;
+  }
+}
+
 export function getAuthToken(): string | undefined {
   try {
     const params = new URLSearchParams(window.location.search);
     const qTok = params.get("token")?.trim();
     if (qTok) {
       localStorage.setItem("super_work_token", qTok);
+      params.delete("token");
+      const cleanQuery = params.toString();
+      const nextUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ""}${window.location.hash}`;
+      window.history.replaceState({}, "", nextUrl);
+      window.dispatchEvent(new CustomEvent("super-work:auth-changed"));
       return qTok;
     }
     const stored = localStorage.getItem("super_work_token")?.trim();
@@ -135,26 +148,35 @@ export function setAuthToken(token?: string): void {
     } else {
       localStorage.removeItem("super_work_token");
     }
+    window.dispatchEvent(new CustomEvent("super-work:auth-changed"));
   } catch {
     // Ignore storage errors
   }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = getAuthToken();
+  const reqToken = getAuthToken();
   const res = await fetch(path, {
     ...init,
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(reqToken ? { Authorization: `Bearer ${reqToken}` } : {}),
       ...(init?.headers ?? {}),
     },
   });
   if (!res.ok) {
     const body = await res.text();
     if (res.status === 401 && body.includes("pocketPairRequired")) {
-      window.dispatchEvent(new CustomEvent("super-work:pocket-pair-required"));
+      const currentToken = getAuthToken();
+      if (reqToken && reqToken === currentToken) {
+        // Saved token was revoked on server -> clear it and prompt re-pair
+        setAuthToken(undefined);
+        window.dispatchEvent(new CustomEvent("super-work:pocket-pair-required"));
+      } else if (!reqToken && !currentToken && !hasPendingPairCodeInUrl()) {
+        // Unpaired browser with no in-flight `?pairCode=` exchange -> prompt pair
+        window.dispatchEvent(new CustomEvent("super-work:pocket-pair-required"));
+      }
     }
     throw new Error(body || `HTTP ${res.status}`);
   }
