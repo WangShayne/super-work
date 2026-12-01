@@ -48,6 +48,11 @@ import { type PushRepoBaseBranchResult, pushRepoBaseBranchOp } from "./kernel/re
 import { type DeleteRepoKernelResult, deleteRepoOp } from "./kernel/repo-delete-coordinator.ts";
 import { alignSpecOp } from "./kernel/spec-align-coordinator.ts";
 import {
+  planCrossRepoIntakeIfApplicableOp,
+  resolveEffectiveIntakeRepoId,
+  revertBarrierGroupOp,
+} from "./kernel/cross-repo-coordinator.ts";
+import {
   exportRepoKnowledgeBundle as exportRepoKnowledgeBundleOp,
   importRepoKnowledgeBundle as importRepoKnowledgeBundleOp,
 } from "./kernel/knowledge-bundle-coordinator.ts";
@@ -570,8 +575,13 @@ export class SuperWorkKernel {
   ): Promise<RequirementIntakePlan> {
     const allRepos = await this.stateStore.listRepos();
     await Promise.all(allRepos.map((r) => this.syncRepoContract(r.id).catch(() => null)));
-    await this.syncRepoContract(input.repoId);
-    return this.router.previewRequirementIntake(input);
+    const crossRepo = await planCrossRepoIntakeIfApplicableOp(this.stateStore, input);
+    if (crossRepo) {
+      return crossRepo.plan;
+    }
+    const effectiveRepoId = await resolveEffectiveIntakeRepoId(this.stateStore, input);
+    await this.syncRepoContract(effectiveRepoId);
+    return this.router.previewRequirementIntake({ ...input, repoId: effectiveRepoId });
   }
 
   async intakeRequirement(
@@ -606,6 +616,12 @@ export class SuperWorkKernel {
     ticketId: string,
   ): Promise<{ ticket: Ticket; revertCommitSha: string }> {
     return revertTicketDeliveryOp(this.coordinatorCtx(), ticketId);
+  }
+
+  async revertBarrierGroup(
+    barrierGroupId: string,
+  ): Promise<import("./types.ts").BarrierGroupRevertResult> {
+    return revertBarrierGroupOp(this.coordinatorCtx(), barrierGroupId);
   }
 
   async sendThreadMessage(ticketId: string, message: string): Promise<Ticket> {

@@ -1,7 +1,7 @@
 {
   "name": "super-work",
   "private": true,
-  "version": "1.9.5",
+  "version": "0.4.0",
   "type": "module",
   "bin": {
     "super-work": "./packages/cli/src/index.ts"

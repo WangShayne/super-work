@@ -3,6 +3,10 @@ import { api } from "./api.ts";
 import type { EngineRoomSection, EngineRoomTarget } from "./components/EngineRoomPanel.tsx";
 import type { ResolveHandler } from "./components/NeedsYouCard.tsx";
 import { HeaderBar, type MainTab } from "./components/HeaderBar.tsx";
+import {
+  PocketBottomTabBar,
+  PocketPairingGateModal,
+} from "./components/pocket/PocketMobileShell.tsx";
 import { DeleteRepoModal } from "./components/repo/DeleteRepoModal.tsx";
 import { ProjectCapsuleBar } from "./components/repo/ProjectCapsuleBar.tsx";
 import { useKernelEvents } from "./hooks/useKernelEvents.ts";
@@ -75,14 +79,20 @@ export function App() {
 
   const selectRepo = useCallback((id: string) => {
     setSelectedRepoId(id);
-    const nextTarget = id && id !== ALL_PROJECTS_ID ? id : targetRepoRef.current;
-    if (id && id !== ALL_PROJECTS_ID) {
+    const isRealRepo = id && id !== ALL_PROJECTS_ID && !id.startsWith("wsg_");
+    const nextTarget = isRealRepo ? id : targetRepoRef.current;
+    if (isRealRepo) {
       setTargetRepoId(id);
     }
     persistRepoSelection(id, nextTarget);
   }, []);
 
   const selectComposerRepo = useCallback((id: string) => {
+    if (id === ALL_PROJECTS_ID || id.startsWith("wsg_")) {
+      setSelectedRepoId(id);
+      persistRepoSelection(id, targetRepoRef.current);
+      return;
+    }
     if (selectedRepoRef.current === ALL_PROJECTS_ID) {
       setTargetRepoId(id);
       persistRepoSelection(ALL_PROJECTS_ID, id);
@@ -121,9 +131,13 @@ export function App() {
     }
 
     const requested = repoFilter ?? selectedRepoRef.current;
+    const savedGroups = s.config.workspaceGroups ?? [];
+    const matchedGroup = savedGroups.find((g) => g.id === requested);
     let resolvedSelected = "";
     if (requested === ALL_PROJECTS_ID && r.repos.length > 1) {
       resolvedSelected = ALL_PROJECTS_ID;
+    } else if (matchedGroup && r.repos.length > 1) {
+      resolvedSelected = matchedGroup.id;
     } else if (requested && r.repos.some((x) => x.id === requested)) {
       resolvedSelected = requested;
     } else {
@@ -132,7 +146,7 @@ export function App() {
 
     const currentTarget = targetRepoRef.current;
     const resolvedTarget =
-      resolvedSelected && resolvedSelected !== ALL_PROJECTS_ID
+      resolvedSelected && resolvedSelected !== ALL_PROJECTS_ID && !resolvedSelected.startsWith("wsg_")
         ? resolvedSelected
         : currentTarget && r.repos.some((x) => x.id === currentTarget)
           ? currentTarget
@@ -146,20 +160,31 @@ export function App() {
     }
     persistRepoSelection(resolvedSelected, resolvedTarget);
 
+    const groupMemberSet = matchedGroup
+      ? new Set(matchedGroup.members.map((m) => m.repoId))
+      : null;
     const metricsRepoId =
-      resolvedSelected && resolvedSelected !== ALL_PROJECTS_ID ? resolvedSelected : undefined;
+      resolvedSelected && resolvedSelected !== ALL_PROJECTS_ID && !resolvedSelected.startsWith("wsg_")
+        ? resolvedSelected
+        : undefined;
     const m = await api.getMetrics(metricsRepoId);
     if (seq !== refreshSeqRef.current) return;
 
     const byId = new Map(tAll.tickets.map((tkt) => [tkt.id, tkt]));
     setTickets(
-      metricsRepoId
+      groupMemberSet
         ? tAll.tickets.filter(
             (tkt) =>
-              tkt.repoId === metricsRepoId ||
-              (tkt.parentTicketId && byId.get(tkt.parentTicketId)?.repoId === metricsRepoId),
+              groupMemberSet.has(tkt.repoId) ||
+              (tkt.parentTicketId && groupMemberSet.has(byId.get(tkt.parentTicketId)?.repoId ?? "")),
           )
-        : tAll.tickets,
+        : metricsRepoId
+          ? tAll.tickets.filter(
+              (tkt) =>
+                tkt.repoId === metricsRepoId ||
+                (tkt.parentTicketId && byId.get(tkt.parentTicketId)?.repoId === metricsRepoId),
+            )
+          : tAll.tickets,
     );
     setMetrics(m.metrics);
   }, []);
@@ -210,17 +235,27 @@ export function App() {
   }, [shouldPollReconcile, refresh]);
 
   const ticketsById = useMemo(() => new Map(allTickets.map((tkt) => [tkt.id, tkt])), [allTickets]);
-  const inboxItems = useMemo(
-    () =>
-      selectedRepoId && selectedRepoId !== ALL_PROJECTS_ID
-        ? allInboxItems.filter((i) => i.repoId === selectedRepoId)
-        : allInboxItems,
-    [allInboxItems, selectedRepoId],
-  );
+  const workspaceGroups = setupStatus?.config.workspaceGroups ?? [];
+  const selectedGroup = workspaceGroups.find((g) => g.id === selectedRepoId);
+  const inboxItems = useMemo(() => {
+    if (selectedGroup) {
+      const set = new Set(selectedGroup.members.map((m) => m.repoId));
+      return allInboxItems.filter((i) => set.has(i.repoId));
+    }
+    if (selectedRepoId && selectedRepoId !== ALL_PROJECTS_ID) {
+      return allInboxItems.filter((i) => i.repoId === selectedRepoId);
+    }
+    return allInboxItems;
+  }, [allInboxItems, selectedRepoId, selectedGroup]);
   const pendingInboxCount = liveStats.totals.pendingInboxCount;
   const activeRepo =
-    repos.find((r) => r.id === (selectedRepoId === ALL_PROJECTS_ID ? targetRepoId : selectedRepoId)) ??
-    repos[0];
+    repos.find(
+      (r) =>
+        r.id ===
+        (selectedRepoId === ALL_PROJECTS_ID || selectedRepoId.startsWith("wsg_")
+          ? targetRepoId
+          : selectedRepoId),
+    ) ?? repos[0];
   const availableEngines = health?.availableEngines ?? ["mock"];
 
   const openEngineRoom = useCallback((section: EngineRoomSection) => {
@@ -252,14 +287,18 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col pb-16 md:pb-0">
       <HeaderBar
         activeTab={activeTab}
         onChangeTab={setActiveTab}
         pendingInboxCount={pendingInboxCount}
         historyCount={tickets.length}
         repos={repos}
-        selectedRepoId={selectedRepoId === ALL_PROJECTS_ID ? activeRepo?.id ?? "" : selectedRepoId}
+        selectedRepoId={
+          selectedRepoId === ALL_PROJECTS_ID || selectedRepoId.startsWith("wsg_")
+            ? (activeRepo?.id ?? "")
+            : selectedRepoId
+        }
         onSelectRepo={selectRepo}
         sseOffline={sseGraceElapsed && !sseConnected}
         engineHealth={engineHealth}
@@ -272,8 +311,10 @@ export function App() {
 
       <ProjectCapsuleBar
         repos={repos}
+        workspaceGroups={workspaceGroups}
         selectedRepoId={
-          activeTab === "settings" && selectedRepoId === ALL_PROJECTS_ID
+          activeTab === "settings" &&
+          (selectedRepoId === ALL_PROJECTS_ID || selectedRepoId.startsWith("wsg_"))
             ? (activeRepo?.id ?? "")
             : selectedRepoId
         }
@@ -290,6 +331,7 @@ export function App() {
             <HomeView
               repo={activeRepo}
               repos={repos}
+              workspaceGroups={workspaceGroups}
               selectedRepoId={selectedRepoId}
               onSelectRepo={selectComposerRepo}
               onChangeAutonomyPreset={handleChangeAutonomyPreset}
@@ -334,10 +376,39 @@ export function App() {
               }}
               onInspectTicket={setInspectedTicketId}
               onRefresh={refresh}
+              onSelectWorkspaceGroup={(groupId) => {
+                selectRepo(groupId);
+                setActiveTab("home");
+              }}
             />
           )}
         </Suspense>
       </main>
+
+      <PocketPairingGateModal onPaired={refresh} />
+      <PocketBottomTabBar
+        activeTab={activeTab}
+        pendingInboxCount={pendingInboxCount}
+        workingCount={liveStats.totals.workingCount}
+        onSelectTab={(tab, anchor) => {
+          setActiveTab(tab);
+          if (anchor) {
+            window.setTimeout(() => {
+              const targetId =
+                anchor === "needs_you"
+                  ? "pocket-needs-you-anchor"
+                  : anchor === "dispatch"
+                    ? "pocket-dispatch-anchor"
+                    : undefined;
+              if (targetId) {
+                document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth" });
+              } else {
+                window.scrollTo({ top: 320, behavior: "smooth" });
+              }
+            }, 60);
+          }
+        }}
+      />
 
       <Suspense fallback={null}>
         <DeepDiveDrawer

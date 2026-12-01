@@ -2,6 +2,11 @@ import type { EnginePreference, ReasoningEffort, TaskCategory, WorkerEngineId } 
 import type { EpicReplanProposal } from "./epic.ts";
 import type { EpicDeliveryMode, PipelineTemplateId, StageKind, TicketStatus, TriggerSource } from "./pipeline.ts";
 import type { DeliveryGatePolicy, RefactorGuardConfig, ReviewFinding, TicketRiskAssessment } from "./review.ts";
+import type {
+  CrossRepoContractDriftReport,
+  CrossRepoContractSpec,
+  WorkspaceGroupMemberRole,
+} from "./cross-repo-pocket.ts";
 
 export interface HandoverDigest {
   ticketId: string;
@@ -214,6 +219,12 @@ export interface InlineMemory {
   alignedSpec?: AlignedSpecContract;
   appliedSkillIds?: string[];
   visualDiffReports?: TicketVisualDiffReport[];
+  /** v2.0.0 Cross-repo contract handshake, drift reconciliation & workspace group metadata. */
+  crossRepoContract?: CrossRepoContractSpec;
+  contractDriftReport?: CrossRepoContractDriftReport;
+  contractReconcileCount?: number;
+  workspaceGroupId?: string;
+  crossRepoRole?: WorkspaceGroupMemberRole;
 }
 
 export interface Ticket {

@@ -514,6 +514,7 @@ export function registerTicketRoutes(ctx: ServerRouteContext): void {
         tddMode: body.tddMode,
         deliveryGatePolicy: body.deliveryGatePolicy,
         maxBudgetUsd: body.maxBudgetUsd,
+        workspaceGroupId: body.workspaceGroupId,
         metricCommand: body.metricCommand,
         metricRegex: body.metricRegex,
         metricUnit: body.metricUnit,
@@ -577,6 +578,7 @@ export function registerTicketRoutes(ctx: ServerRouteContext): void {
         mentionedPaths: Array.isArray(body.mentionedPaths) ? body.mentionedPaths : undefined,
         alignedSpec: body.alignedSpec,
         skillIds: Array.isArray(body.skillIds) ? body.skillIds.map(String) : undefined,
+        workspaceGroupId: body.workspaceGroupId,
       });
       if (!body.previewOnly) {
         void kernel.tick();

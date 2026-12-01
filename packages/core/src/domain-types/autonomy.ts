@@ -10,6 +10,7 @@ import type {
   ResolvedExternalLink,
   Ticket,
 } from "./ticket.ts";
+import type { CrossRepoContractSpec } from "./cross-repo-pocket.ts";
 
 export type RoutineScheduleKind = "interval" | "cron";
 
@@ -275,6 +276,8 @@ export interface RequirementIntakeInput {
   /** v1.9.5 Interactive pre-dispatch aligned contract & explicit skill selections. */
   alignedSpec?: AlignedSpecContract;
   skillIds?: string[];
+  /** v2.0.0 Optional WorkspaceGroup ID when dispatching across a full-stack group. */
+  workspaceGroupId?: string;
 }
 
 export interface RequirementIntakeSingleSpec {
@@ -313,6 +316,8 @@ export interface RequirementIntakePlan {
     epicDeliveryMode: EpicDeliveryMode;
     releaseBarrier?: boolean;
   };
+  /** v2.0.0 Synthesized cross-repo contract spec when `route === 'epic_dag'` spans multiple repos. */
+  crossRepoContract?: CrossRepoContractSpec;
   campaignSpec?: RequirementIntakeCampaignSpec;
   probeSteps?: ControlProbeStep[];
 }

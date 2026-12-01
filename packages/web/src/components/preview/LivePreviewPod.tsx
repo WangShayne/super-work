@@ -49,7 +49,17 @@ export function LivePreviewPod({ ticket, activePreview, onRefresh }: LivePreview
   const normalizedRoute = routePath.trim().startsWith("/")
     ? routePath.trim()
     : `/${routePath.trim()}`;
-  const iframeSrc = activePreview ? `${activePreview.url}${normalizedRoute}` : "";
+  const isRemoteHost =
+    typeof window !== "undefined" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1" &&
+    window.location.hostname !== "::1";
+  const basePreviewUrl = activePreview
+    ? isRemoteHost
+      ? (activePreview.proxyPath ?? `/api/previews/${activePreview.id}/proxy/`).replace(/\/+$/, "")
+      : activePreview.url
+    : "";
+  const iframeSrc = activePreview ? `${basePreviewUrl}${normalizedRoute}` : "";
 
   const handleStart = async () => {
     setBusy(true);
@@ -121,6 +131,14 @@ export function LivePreviewPod({ ticket, activePreview, onRefresh }: LivePreview
           {activePreview?.frameworkHint && (
             <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 font-mono text-[10px] text-emerald-300">
               {activePreview.frameworkHint}
+            </span>
+          )}
+          {activePreview?.linkedUpstreamPort && (
+            <span className="px-1.5 py-0.5 rounded bg-violet-500/15 border border-violet-500/35 font-mono text-[10px] text-violet-200">
+              {t("crossRepo.linkedPreviewRunning").replace(
+                "{port}",
+                String(activePreview.linkedUpstreamPort),
+              )}
             </span>
           )}
           {activePreview && (

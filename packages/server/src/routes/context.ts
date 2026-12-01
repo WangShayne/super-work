@@ -1,5 +1,6 @@
 import {
   normalizeSystemSetupConfig,
+  toPublicImChannelConfig,
   toPublicModelProfile,
   toPublicWorkerMcpServer,
 } from "@super-work/core";
@@ -93,6 +94,7 @@ export function toPublicSetupStatus(
     modelProfiles,
     gitlabConnections,
     workerMcpServers,
+    imChannels,
     notifications,
     claudeProfile,
     codexProfile,
@@ -120,6 +122,7 @@ export function toPublicSetupStatus(
         ...(maskApiKey(accessToken) ? { maskedAccessToken: maskApiKey(accessToken) } : {}),
       })),
       workerMcpServers: (workerMcpServers ?? []).map(toPublicWorkerMcpServer),
+      imChannels: (imChannels ?? []).map(toPublicImChannelConfig),
       ...(claudeProfile ? { claudeProfile: maskProfile(claudeProfile) } : {}),
       ...(codexProfile ? { codexProfile: maskProfile(codexProfile) } : {}),
       ...(opencodeProfile ? { opencodeProfile: maskProfile(opencodeProfile) } : {}),

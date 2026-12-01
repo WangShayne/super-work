@@ -8,6 +8,12 @@ import type {
   WorkerEngineId,
 } from "./engine.ts";
 import type { TicketStatus } from "./pipeline.ts";
+import type {
+  ImChannelConfig,
+  PocketNetworkConfig,
+  PublicImChannelConfig,
+  WorkspaceGroup,
+} from "./cross-repo-pocket.ts";
 
 export interface NotificationConfig {
   macosEnabled: boolean;
@@ -102,6 +108,11 @@ export interface PreviewSession {
   frameworkHint?: string;
   port: number;
   url: string;
+  /** v2.0.0: Single-port authenticated reverse proxy path (`/api/previews/:id/proxy/`) for Pocket mobile clients. */
+  proxyPath?: string;
+  /** v2.0.0: Linked upstream preview metadata for full-stack dual-worktree previews. */
+  linkedUpstreamPort?: number;
+  linkedUpstreamTicketId?: string;
   status: PreviewSessionStatus;
   pid?: number;
   outputTail: string;
@@ -239,6 +250,10 @@ export interface SystemSetupConfig {
   gitlabConnections?: GitLabHostConnection[];
   /** v1.9.5 External MCP servers bridged (read-only filtered by default) into inner coding/review workers. */
   workerMcpServers?: WorkerMcpServerConfig[];
+  /** v2.0.0 Cross-repo named Workspace Groups, Two-Way IM channels & Pocket network settings. */
+  workspaceGroups?: WorkspaceGroup[];
+  imChannels?: ImChannelConfig[];
+  pocketNetwork?: PocketNetworkConfig;
   notifications?: NotificationConfig;
   updatedAt: string;
 }
@@ -258,10 +273,12 @@ export interface PublicSetupStatus {
     | "modelProfiles"
     | "gitlabConnections"
     | "workerMcpServers"
+    | "imChannels"
   > & {
     modelProfiles?: PublicModelProfile[];
     gitlabConnections?: PublicGitLabHostConnection[];
     workerMcpServers?: PublicWorkerMcpServer[];
+    imChannels?: PublicImChannelConfig[];
     claudeProfile?: PublicEngineProfile<EngineModelProfile>;
     codexProfile?: PublicEngineProfile<EngineModelProfile>;
     opencodeProfile?: PublicEngineProfile<EngineModelProfile>;

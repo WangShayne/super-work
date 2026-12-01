@@ -4,7 +4,7 @@
 
 # `super-work` Usage Guide
 
-This guide walks you through first-run onboarding, configuring the Dual-Harness Model Pool plus Skills & Read-Only MCP Bridges, using `Align First` and Live Preview visual sign-off in the Web Command Center, and running multi-project autonomous engineering and release publishing (`v1.9.5`).
+This guide walks you through first-run onboarding, configuring the Dual-Harness Model Pool plus Skills & Read-Only MCP Bridges, orchestrating Cross-Repo Full-Stack groups, connecting Pocket PWA & Two-Way IM bots, and publishing releases (`v0.4.0` baseline / `v0.5.0-dev`).
 
 ---
 
@@ -86,20 +86,20 @@ At the top of **Models & Roles**:
 3. For CLI profiles, expand **Advanced: custom relay gateway** if you want per-invocation `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` / `GOOGLE_GEMINI_BASE_URL` + relay key injection without modifying your local `~/.claude` or `~/.codex` files (**Fetch relay models** works here too).
 4. Click **Test Connection** (`POST /api/setup/test-model`) to verify latency, then **Save Model**. Toggle **Allow auto-rotation** on any card to include/exclude it from `Auto` mode without restricting manual selection.
 
-### 3. Empirical Leaderboard & Per-Repo Compliance Lock (`v1.9.0`)
+### 3. Empirical Leaderboard & Per-Repo Compliance Lock
 - **Engine Empirical Leaderboard**: Inside **Models & Roles**, toggle between `All Projects` and `Current Repo` to inspect real first-pass gate rates, average duration, average cost, and breaker trips (`>= 3` runs automatically weight `Auto` selection; `< 3` runs keep neutral cold-start protection).
 - **Per-Repo Model Policy & Allowlist Fence**: Under **Settings → Per-Repo Model Policy & Compliance Fence**, override Control / Implement / Review models per repo (inheriting global by default) and optionally turn on **Strictly lock allowed model allowlist** so private/commercial repos never touch unapproved models across triage, coding, review, vision digest, or fallback.
 
-### 4. On-Demand Skills Packs & Read-Only Worker MCP Bridge (`v1.9.5`)
-Open **Settings → Worker Skills & External MCP Bridge**:
-- **On-Demand `SKILL.md` Packs**: `super-work` automatically loads target-repo `AGENTS.md` / `CLAUDE.md` guidelines and discovers `SKILL.md` packs across `.agents/skills`, `.claude/skills`, and `~/.agents/skills`. Up to `2` relevant skills are matched per task automatically (or pinned/disabled per repo, or picked per task via the **Skills** pill in the Hero Composer).
-- **Read-Only External MCP Bridge**: Click **Scan Local MCP Configs** to import servers from `~/.claude.json`, `~/.cursor/mcp.json`, `~/.codex/config.toml`, or repo `.mcp.json` in one click (`super-work` self-loops are skipped automatically and secrets are masked at rest). **Read-only safety filter** is enabled by default to hard-block `write/delete/push/exec` tools, with **Test & List Tools** probing live exposed vs blocked tools and bridging across `ApiWorkerDriver` and `ClaudeCodeDriver`.
+### 4. Skills Packs, Read-Only MCP, Full-Stack Workspace Groups & Pocket Two-Way IM
+- **On-Demand `SKILL.md` & Read-Only MCP Bridge**: Auto-loads repo `AGENTS.md` / `CLAUDE.md` plus up to `2` matched `SKILL.md` packs; imports local Claude / Cursor / Codex MCP configs in 1 click with `readOnlyFilter: true` blocking mutation tools by default.
+- **Full-Stack Workspace Groups (`WorkspaceGroup`)**: Dispatch cross-repo tasks directly from `All Projects` or bind backend/frontend/SDK repos into named Workspace Groups with `@repo:path` search, Contract-First Parallel execution + drift reconciliation, dual-worktree linked previews, unified barrier sign-off, and 1-click reverse-order atomic revert.
+- **Pocket Command Center PWA & Zero-Public-IP Two-Way IM**: Generate a 5-minute single-use SVG QR code / 6-digit PIN in **Settings → Pocket Command Center & Two-Way IM** (`127.0.0.1` stays zero-friction while non-loopback traffic requires a paired device token and proxies previews over `:4318`), and connect Feishu WebSocket, Telegram long-polling, or Slack Socket Mode bots (enforcing `allowedSenderIds` and contextual quote-reply routing).
 
 ---
 
 ## 3. Web Command Center Tour
 
-The UI is organized around a single **HeaderBar** (`v1.9.5` badge + Live Health Dot · **Home / History / Settings** tabs · `⌘K` Chief-of-Staff · `ZH / EN` switch), the **Multi-Project Capsule Bar** (`All Projects` + instant repo switching), and three workspaces:
+The UI is organized around a single **HeaderBar** (Live Health Dot · **Home / History / Settings** tabs · `⌘K` Chief-of-Staff · `ZH / EN` switch), the **Multi-Project & Workspace Group Capsule Bar** (`All Projects` / `WorkspaceGroup` / single-repo switching), and three workspaces (with a fixed bottom thumb bar on mobile viewports):
 
 ### 1. Home
 - **Hero Composer (`Align First` + Rich Context Intake)**:
@@ -161,7 +161,7 @@ Click any mission row to open the slide-over inspection cockpit:
 
 ### Mode A — Direct Release (Code Already Merged on `main`)
 When your features and fixes are already merged onto `main` and you want `super-work` to consolidate commits, bump versions, create an annotated Git tag, and push to `origin`:
-1. On **Home**, click the **Cut a release** (`发布版本`) chip, enter the target version (e.g. `v1.9.5`) and optional title, and **leave the text box blank** (or write release housekeeping notes like `"consolidate commits, tag v1.9.5 and push"`), then click **Create Release Milestone**.
+1. On **Home**, click the **Cut a release** (`发布版本`) chip, enter the target version (e.g. `v0.5.0`) and optional title, and **leave the text box blank** (or write release housekeeping notes like `"consolidate commits, tag v0.5.0 and push"`), then click **Create Release Milestone**.
 2. Because no coding worker turn is needed, `super-work` immediately places a **`Milestone Ready`** card under **Needs You** on Home.
 3. Review the synthesized EN/ZH Release Notes (`Technical details ▾`), confirm the inline options:
    - **Bump `package.json` versions** (updates root + `packages/*/package.json` if needed)
@@ -169,7 +169,7 @@ When your features and fixes are already merged onto `main` and you want `super-
    - **Create Git tag** (`vX.Y.Z` annotated tag; fails fast before mutating history if the tag already exists)
    - **Push to remote** (`git push origin <baseBranch>` + tag)
    - **Create GitHub Release** (requires authenticated `gh` + tag + push)
-   - Optional custom release commit message (e.g. `feat: release v1.9.5`)
+   - Optional custom release commit message (e.g. `feat: release v0.5.0`)
 4. Click **Release** (`执行发布`) — or click **Reject** (`POST /api/milestones/:id/cancel`) to cancel the milestone cleanly.
 
 ### Mode B — Multi-Requirement Backlog Waves

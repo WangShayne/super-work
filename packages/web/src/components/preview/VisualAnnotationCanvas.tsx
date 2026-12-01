@@ -108,7 +108,7 @@ export function VisualAnnotationCanvas({
     if (draftBox) drawRect(draftBox, undefined, true);
   }, [bgImg, boxes, draftBox, routePath]);
 
-  const toNormalizedCoords = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } => {
+  const toNormalizedCoords = (e: React.PointerEvent<HTMLCanvasElement>): { x: number; y: number } => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
@@ -219,11 +219,12 @@ export function VisualAnnotationCanvas({
           ref={canvasRef}
           width={CANVAS_W}
           height={CANVAS_H}
-          onMouseDown={(e) => {
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture?.(e.pointerId);
             dragStartRef.current = toNormalizedCoords(e);
             setDraftBox(null);
           }}
-          onMouseMove={(e) => {
+          onPointerMove={(e) => {
             if (!dragStartRef.current) return;
             const cur = toNormalizedCoords(e);
             const s = dragStartRef.current;
@@ -234,18 +235,20 @@ export function VisualAnnotationCanvas({
               height: Math.abs(cur.y - s.y),
             });
           }}
-          onMouseUp={() => {
+          onPointerUp={(e) => {
+            e.currentTarget.releasePointerCapture?.(e.pointerId);
             if (draftBox && draftBox.width > 0.015 && draftBox.height > 0.015) {
               setBoxes((prev) => [...prev, draftBox]);
             }
             dragStartRef.current = null;
             setDraftBox(null);
           }}
-          onMouseLeave={() => {
+          onPointerCancel={() => {
             dragStartRef.current = null;
             setDraftBox(null);
           }}
-          className="w-full h-auto cursor-crosshair block select-none"
+          style={{ touchAction: "none" }}
+          className="w-full h-auto cursor-crosshair block select-none touch-none"
         />
       </div>
 

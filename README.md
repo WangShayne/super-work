@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v1.9.5-6366F1?style=flat-square" alt="Version v1.9.5" />
+  <img src="https://img.shields.io/badge/version-v0.4.0-6366F1?style=flat-square" alt="Version v0.4.0" />
   <img src="https://img.shields.io/badge/runtime-Bun_%3E%3D_1.3-18181B?style=flat-square&logo=bun" alt="Bun >= 1.3" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript Strict" />
   <img src="https://img.shields.io/badge/MCP-27_Tools-10B981?style=flat-square" alt="MCP 27 Tools" />
@@ -48,7 +48,7 @@ flowchart TB
     UI["Web Command Center (React + Tailwind v4)"]
     CLI["super-work CLI (super-work do)"]
     MCP["Zero-SDK MCP Server (27 Tools · HTTP + stdio)"]
-    WH["Signed Webhooks (GitHub · ChatOps · Mobile Cards)"]
+    WH["Two-Way IM (Feishu WS / Telegram / Slack) · Pocket PWA"]
   end
 
   subgraph Outer["Outer Governance Harness (@super-work/core)"]
@@ -114,7 +114,7 @@ super-work do "Refactor auth middleware into composable guards" --preview
 super-work do "Fix dark-mode contrast in Settings header" --wait
 
 # Attach work to a versioned release milestone
-super-work do "Add CSV export to telemetry digest" --milestone v1.9.5
+super-work do "Add CSV export to telemetry digest" --milestone v0.5.0
 ```
 
 ---
@@ -140,7 +140,8 @@ super-work do "Add CSV export to telemetry digest" --milestone v1.9.5
 - **Immutable `Mandate` & OS Native Sandboxes**: Enforces `allowedPaths` and `forbiddenPaths` (`.env*`, `*.pem`, `*.key`, immutable `super-work.json`) via macOS `sandbox-exec` (Seatbelt) and Linux `bwrap`, plus `--tdd` read-only `lockedTestPaths` and 1-click **Expand Mandate & Continue**.
 - **Multi-Layer Verification**: Impact-scoped static/unit gates (`impact_scoped`), ephemeral dynamic-port runtime **Smoke Gate** (`smokeCheck`), and zero-dependency **CDP Headless Browser + PNG Pixel Visual Diff Gate** (`browserCheck`).
 
-### 4. Multi-Scale Workflows, Full-Duplex PR/MR Follow-Up & Self-Healing
+### 4. Cross-Repo Full-Stack Orchestration, PR/MR Follow-Up & Self-Healing
+- **Cross-Repo `WorkspaceGroup` & Contract-First Parallel**: Group frontend, backend, and shared library repos into a full-stack workspace with `@repo:path` cross-repo autocomplete, **Contract-First Parallel** vs `shared_lib` sequential scheduling, automatic upstream contract drift reconciliation (`contract_drift_reconcile`), dual-worktree linked full-stack previews (`$SUPER_WORK_UPSTREAM_PORT`), coalesced atomic sign-off, and reverse-order `barrierGroupId` rollback.
 - **Smart Requirement Intake**: Probes repository symbols and git history (`ReadOnlyRepoProber`) to route requests into a `lean` / `standard` `single_ticket`, a concurrent multi-package/cross-repo `epic_dag`, or a quantitative `goal_campaign` loop.
 - **GitHub PR & Self-Hosted GitLab MR Full-Duplex Follow-Up**: Ingests GitHub inline diff review comments (`pulls/:number/comments`) and private GitLab MR notes, inline diff `discussions`, and failed CI job trace tails; `super-work`-owned PRs/MRs auto-fix up to 3 rounds, while external human PRs/MRs take over safely (fetching remote branches on demand) **only** when `@super-work` is explicitly mentioned.
 - **Scheduled `Routines` & Adaptive Watchdog 2.0**: Silent Cron patrols with zero ticket spam when clean, tiered engine circuit breakers (15m transient vs 24h persistent quota/auth cooldowns), and a **3-Way Semantic Conflict Resolver**.
@@ -153,6 +154,7 @@ super-work do "Add CSV export to telemetry digest" --milestone v1.9.5
 ### 6. Compounding Repo Memory, On-Demand Skills & Dual-Layer MCP
 - **Self-Cleaning Memory**: **Playbook** distills reusable engineering rules while auditing/pruning one-off approval noise (`playbook_hygiene`); **Episodic Casebook** indexes delivered solutions and flips reverted tickets into pitfall warnings via SQLite FTS5; **Golden Eval Suite** replays real tasks across engines in detached `eval-worktrees/`.
 - **On-Demand `SKILL.md` Packs & Read-Only Worker MCP Bridge**: Auto-injects repo `AGENTS.md` / `CLAUDE.md` guidelines and dynamically matches `<= 2` relevant `SKILL.md` packs per task across `.agents/skills`, `.claude/skills`, and `~/.agents/skills`; includes 1-click scan/import of local Claude / Cursor / Codex MCP configs (blocking `super-work` self-loops, masking secrets, and enforcing `readOnlyFilter: true` by default to block mutation tools) bridged across `ApiWorkerDriver` and `ClaudeCodeDriver`.
+- **Pocket Command Center PWA & Outbound Two-Way IM**: Zero-SDK outbound WebSocket / long-polling adapters for **Feishu (`pbbp2.Frame`)**, **Telegram (`getUpdates`)**, and **Slack Socket Mode** (no public domain or NAT port forwarding needed), with quote-reply approvals/live-steer, photo intake, high-SNR milestone cards, QR/6-digit PIN device pairing (Tailscale & LAN auto-discovery + SHA-256 device tokens), and a single-port `:4318` mobile preview reverse proxy with touch red-box rework.
 - **Ecosystem Native**: Dependency-free outer **MCP JSON-RPC 2.0 Server** (`GET/POST /api/mcp` + `super-work mcp` stdio bridge) with **27 tools & 3 resources**, plus HMAC-verified GitHub webhooks, ChatOps callbacks, macOS notifications, and crawler-safe mobile approval links.
 
 ---
@@ -252,9 +254,9 @@ No environment variables are required to start — `super-work` persists model p
 | **Review, Checkpoints & Live Preview** | `GET/POST /api/tickets/:id/review-comments`, `GET /api/tickets/:id/checkpoints`, `POST /api/tickets/:id/checkpoints/:cpId/restore`, `GET/POST/DELETE /api/previews`, `POST /api/tickets/:id/{visual-diff,visual-rework}` |
 | **Inbox, Outbox & Merge Train** | `GET /api/inbox`, `POST /api/inbox/:id/resolve`, `POST /api/inbox/batch-resolve`, `GET /api/outbox`, `GET /api/merge-train`, `POST /api/merge-train/{flush,:id/eject}` |
 | **Milestones, Campaigns & Routines** | `GET/POST /api/milestones`, `POST /api/milestones/:id/{release,cancel}`, `GET/POST /api/campaigns`, `GET/POST /api/routines`, `POST /api/routines/:id/run` |
-| **Repos, GitLab, Memory & Evals** | `GET/POST /api/repos`, `PATCH/DELETE /api/repos/:id`, `GET /api/repos/:id/starter-context`, `GET/POST/DELETE /api/gitlab-connections`, `POST /api/repos/:id/contract/{sync,export}`, `GET /api/memory/search`, `GET/POST /api/evals/{cases,run}` |
+| **Repos, Workspace Groups, Memory & Evals** | `GET/POST /api/repos`, `PATCH/DELETE /api/repos/:id`, `GET/POST/DELETE /api/workspace-groups*`, `GET /api/cross-repo/files`, `POST /api/barriers/:groupId/{linked-preview,revert}`, `GET/POST/DELETE /api/gitlab-connections`, `GET /api/memory/search`, `GET/POST /api/evals/{cases,run}` |
 | **Models, Skills/MCP & Telemetry** | `GET /api/health`, `GET /api/setup/status`, `POST /api/setup/{quick-start,scan,configure,test-model,models}`, `GET /api/skills`, `GET/POST/PATCH/DELETE /api/setup/mcp-servers*`, `GET /api/system/leaderboard`, `GET/POST /api/system/{doctor,doctor/fix,engines,backups,reload}`, `GET /api/metrics`, `GET /api/digest` |
-| **Live Stream, MCP & Webhooks** | `GET /api/events` (SSE + per-ticket replay buffer), `GET/POST /api/mcp` (JSON-RPC 2.0), `POST /api/webhooks/{github,gitlab,chatops}`, `GET/POST /api/webhooks/action` |
+| **Pocket PWA, Two-Way IM, MCP & Stream** | `GET /api/events` (SSE), `GET/POST /api/mcp`, `GET/POST/PATCH/DELETE /api/im/channels*`, `GET /api/pocket/{status,network}`, `POST /api/pocket/{pair,pair/exchange}`, `DELETE /api/pocket/devices/:id`, `ALL /api/previews/:id/proxy/*`, `POST /api/webhooks/{github,gitlab,chatops}` |
 
 ---
 
@@ -262,3 +264,4 @@ No environment variables are required to start — `super-work` persists model p
 
 - **User & Workflow Guide**: [USAGE.md](./USAGE.md) · [USAGE.zh-CN.md](./USAGE.zh-CN.md)
 - **Architecture, Contracts & Release Evolution**: [ARCHITECTURE.md](./ARCHITECTURE.md) · [ARCHITECTURE.zh-CN.md](./ARCHITECTURE.zh-CN.md)
+- **Engineering Guardrails & Repo Standards**: [AGENTS.md](./AGENTS.md)

@@ -21,10 +21,12 @@ import {
   GhOutboxExecutor,
   GitLabPollingSource,
   GitWorktreeProvider,
+  ImBridgeManager,
   MockWorkerDriver,
   MutableControlPlaneLLM,
   NotificationDispatcher,
   OpenCodeDriver,
+  PocketPairingManager,
   RELOAD_EXIT_CODE,
   SqliteStateStore,
   WorktreePreviewManager,
@@ -64,10 +66,8 @@ export async function startDaemon(options?: {
   enableMockFallback?: boolean;
   disableSelfHostRunner?: boolean;
 }): Promise<StartedDaemon> {
-  const host = (options?.host ?? process.env.HOST ?? "127.0.0.1").trim();
   const port = options?.port ?? Number(process.env.PORT ?? 4318);
   const authToken = options?.authToken ?? (process.env.SUPER_WORK_TOKEN?.trim() || undefined);
-  assertSafeHostBinding(host, authToken);
 
   const logFileEnv = process.env.SUPER_WORK_LOG_FILE?.trim();
   if (logFileEnv) {
@@ -86,6 +86,13 @@ export async function startDaemon(options?: {
   const cliScanner = new CliEnvironmentScanner();
 
   const savedSetup = await stateStore.getSystemSetting<SystemSetupConfig>("setup_config");
+  const pocketEnabled = Boolean(savedSetup?.pocketNetwork?.enabled);
+  const host = (
+    options?.host ??
+    process.env.HOST ??
+    (pocketEnabled ? "0.0.0.0" : "127.0.0.1")
+  ).trim();
+  assertSafeHostBinding(host, authToken, { pocketDeviceGateEnabled: true });
   const mutableLlm = new MutableControlPlaneLLM(
     buildControlPlaneLLMFromSetup(savedSetup),
     () => stateStore.getSystemSetting<SystemSetupConfig>("setup_config"),
@@ -215,6 +222,14 @@ export async function startDaemon(options?: {
   const webDistDir = resolve(here, "../../web/dist");
   const notificationDispatcher = new NotificationDispatcher(stateStore);
   const detachNotifications = notificationDispatcher.attachToKernel(kernel);
+  const pocketManager = new PocketPairingManager(stateStore, { defaultPort: port });
+  const imBridge = new ImBridgeManager({
+    stateStore,
+    artifactStore,
+    dataDir,
+    disableBackgroundSockets: isCanaryMode,
+  });
+  const detachImBridge = imBridge.attachToKernel(kernel);
 
   // Sync super-work.json contracts across all registered repos at daemon boot
   const registeredRepos = await stateStore.listRepos();
@@ -222,6 +237,7 @@ export async function startDaemon(options?: {
     await kernel.syncRepoContract(regRepo.id).catch(() => {});
   }
 
+  let activePort = port;
   const app = createServerApp({
     kernel,
     stateStore,
@@ -229,6 +245,10 @@ export async function startDaemon(options?: {
     mutableLlm,
     cliScanner,
     notificationDispatcher,
+    imBridge,
+    pocketManager,
+    dataDir,
+    getServerBindInfo: () => ({ host, port: activePort }),
     authToken,
     webDistDir,
   });
@@ -255,12 +275,19 @@ export async function startDaemon(options?: {
   const server = Bun.serve({
     hostname: host,
     port,
-    fetch: app.fetch,
+    fetch(req, srv) {
+      const peerIp = srv.requestIP(req)?.address ?? "";
+      const headers = new Headers(req.headers);
+      headers.set("x-super-work-peer-ip", peerIp);
+      return app.fetch(new Request(req, { headers }));
+    },
     idleTimeout: 120,
   });
+  activePort = server.port ?? port;
 
   const stop = async () => {
     detachNotifications();
+    detachImBridge();
     ghPoller.stop();
     gitlabPoller.stop();
     await kernel.stop();

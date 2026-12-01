@@ -46,10 +46,14 @@ export function isLoopbackHost(host: string): boolean {
   );
 }
 
-export function assertSafeHostBinding(host: string, authToken?: string): void {
-  if (!isLoopbackHost(host) && !authToken?.trim()) {
+export function assertSafeHostBinding(
+  host: string,
+  authToken?: string,
+  options?: { pocketDeviceGateEnabled?: boolean },
+): void {
+  if (!isLoopbackHost(host) && !authToken?.trim() && !options?.pocketDeviceGateEnabled) {
     throw new Error(
-      `Refusing to bind super-work daemon to non-loopback host '${host}' without SUPER_WORK_TOKEN (--token). Set SUPER_WORK_TOKEN before exposing beyond localhost.`,
+      `Refusing to bind super-work daemon to non-loopback host '${host}' without SUPER_WORK_TOKEN (--token) or Pocket Device Pairing Guard. Set SUPER_WORK_TOKEN or enable Pocket Network Access in Settings.`,
     );
   }
 }

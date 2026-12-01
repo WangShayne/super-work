@@ -73,6 +73,28 @@ export type {
   WorkerMcpTransport,
   WorkerMcpServerConfig,
   PublicWorkerMcpServer,
+  WorkspaceGroupMemberRole,
+  WorkspaceGroupMember,
+  WorkspaceGroup,
+  CrossRepoEndpointMethod,
+  CrossRepoEndpointContract,
+  CrossRepoExecutionStrategy,
+  CrossRepoContractSpec,
+  CrossRepoContractDriftReport,
+  CompanionPrLink,
+  LinkedFullStackPreviewSession,
+  BarrierGroupRevertResult,
+  ImBotPlatform,
+  ImTransportMode,
+  ImChannelConfig,
+  PublicImChannelConfig,
+  ImChannelRuntimeStatus,
+  ImAuditLogEntry,
+  PocketNetworkConfig,
+  PocketCandidateEndpoint,
+  PocketPairingChallenge,
+  PublicPocketDeviceSession,
+  PocketStatusSummary,
   InlineStageNote,
   InlineMemory,
   RefactorGuardConfig,
@@ -344,5 +366,7 @@ export interface CreateMilestoneInput {
 export interface RepoFileMatchItem {
   path: string;
   kind: "file" | "dir";
-  score: number;
+  score?: number;
+  repoId?: string;
+  repoName?: string;
 }

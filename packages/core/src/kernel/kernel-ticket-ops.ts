@@ -45,6 +45,14 @@ import { executeLifecycleHookOp } from "./lifecycle-hooks.ts";
 import { ensureMergeTrainForOutboxOp, flushMergeTrainOp } from "./merge-train-coordinator.ts";
 import { maybeAutoReleaseAutonomousRepoOp } from "./autonomous-release-coordinator.ts";
 import { handleSelfHostPostMergeOp } from "./self-host-coordinator.ts";
+import {
+  attachCrossRepoMetadataToEpicOp,
+  buildCompanionLinksForTicketOp,
+  maybeCoalesceCrossRepoSignoffOp,
+  planCrossRepoIntakeIfApplicableOp,
+  reconcileCrossRepoContractIfNeededOp,
+  resolveEffectiveIntakeRepoId,
+} from "./cross-repo-coordinator.ts";
 import { getEffectiveBaseInfoOp } from "./kernel-runtime-ops.ts";
 
 async function createDirectTicketSynced(
@@ -198,7 +206,15 @@ export async function intakeRequirementOp(
         tddMode: input.tddMode ?? input.alignedSpec.recommendedTddMode,
       }
     : input;
-  const plan = await ctx.previewRequirementIntake(effectiveInput);
+  const crossRepo = await planCrossRepoIntakeIfApplicableOp(ctx.stateStore, effectiveInput);
+  const resolvedPrimaryRepoId = crossRepo
+    ? crossRepo.primaryRepoId
+    : await resolveEffectiveIntakeRepoId(ctx.stateStore, effectiveInput);
+  const resolvedInput: RequirementIntakeInput = {
+    ...effectiveInput,
+    repoId: resolvedPrimaryRepoId,
+  };
+  const plan = crossRepo ? crossRepo.plan : await ctx.previewRequirementIntake(resolvedInput);
   if (input.previewOnly) {
     return { route: plan.route, plan };
   }
@@ -206,7 +222,7 @@ export async function intakeRequirementOp(
   if (plan.route === "goal_campaign" && plan.campaignSpec) {
     const cmpSpec = plan.campaignSpec;
     const campaign = await ctx.createCampaign({
-      repoId: input.repoId,
+      repoId: resolvedPrimaryRepoId,
       name: cmpSpec.name,
       goalPrompt: cmpSpec.goalPrompt,
       metricCommand: cmpSpec.metricCommand,
@@ -226,8 +242,8 @@ export async function intakeRequirementOp(
   }
 
   if (plan.route === "epic_dag" && plan.epicPlan) {
-    const { epic, subtasks } = await ctx.createEpic({
-      repoId: input.repoId,
+    const created = await ctx.createEpic({
+      repoId: resolvedPrimaryRepoId,
       title: plan.title,
       description: input.requirement.trim(),
       template: effectiveInput.template,
@@ -246,6 +262,16 @@ export async function intakeRequirementOp(
       alignedSpec: input.alignedSpec,
       skillIds: input.skillIds,
     });
+    const { epic, subtasks } = await attachCrossRepoMetadataToEpicOp(
+      ctx.stateStore,
+      ctx.emitEvent,
+      {
+        epic: created.epic,
+        subtasks: created.subtasks,
+        contract: plan.crossRepoContract,
+        workspaceGroupId: crossRepo?.workspaceGroupId ?? input.workspaceGroupId,
+      },
+    );
     return { route: "epic_dag", plan, epic, subtasks };
   }
 
@@ -262,7 +288,7 @@ export async function intakeRequirementOp(
     ]),
   ).slice(0, 12);
   const ticket = await createDirectTicketSynced(ctx, {
-    repoId: input.repoId,
+    repoId: resolvedPrimaryRepoId,
     title: plan.title,
     description: single.description,
     template: resolvedTemplate,
@@ -785,6 +811,15 @@ export async function enqueueDeliveryOutboxOp(
   await ctx.stateStore.saveTicket(updatedTicket);
   ctx.emitEvent({ type: "ticket_updated", ticket: updatedTicket, timestamp: ts });
 
+  // v2.0.0: Reconcile Cross-Repo Contract Drift when an upstream subtask reaches delivery,
+  // and enrich Outbox summary with Companion PR/MR cross-links & recommended merge order.
+  await reconcileCrossRepoContractIfNeededOp(ctx, updatedTicket, repo);
+  const companion = await buildCompanionLinksForTicketOp(ctx, updatedTicket);
+  const baseSummary = ticket.inlineMemory.stageNotes.map((n) => `[${n.stage}] ${n.summary}`).join("\n");
+  const enrichedSummary = companion.markdown
+    ? `${baseSummary}\n\n${companion.markdown}`.trim()
+    : baseSummary;
+
   const outboxEntry: OutboxEntry = {
     id: newId("obx"),
     repoId: ticket.repoId,
@@ -799,7 +834,8 @@ export async function enqueueDeliveryOutboxOp(
       // PR delivery only appends `Closes #N`; the issue is closed by GitHub on remote merge.
       githubIssueNumber:
         action === "push_and_create_pr" ? await resolveTicketGithubIssueNumber(ctx, ticket) : undefined,
-      summary: ticket.inlineMemory.stageNotes.map((n) => `[${n.stage}] ${n.summary}`).join("\n"),
+      summary: enrichedSummary,
+      ...(companion.links.length > 1 ? { companionLinks: companion.links } : {}),
       riskAssessment,
     },
     status: needsSignoff ? "awaiting_approval" : "pending",
@@ -816,6 +852,10 @@ export async function enqueueDeliveryOutboxOp(
   }
 
   if (needsSignoff) {
+    const coalesced = await maybeCoalesceCrossRepoSignoffOp(ctx, updatedTicket);
+    if (coalesced) {
+      return;
+    }
     const riskNote = riskAssessment.requiresSignoff
       ? ` [Risk ${riskAssessment.score}/100 (${riskAssessment.level}), policy=${riskAssessment.policy}]`
       : "";

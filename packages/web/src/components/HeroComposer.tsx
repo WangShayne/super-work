@@ -28,6 +28,7 @@ import type {
   RequirementIntakePlan,
   RequirementRouteKind,
   SpecAlignResult,
+  WorkspaceGroup,
 } from "../types.ts";
 import {
   AUTONOMY_PRESETS,
@@ -50,6 +51,7 @@ import {
 interface HeroComposerProps {
   repo: RepoConfig | undefined;
   repos: RepoConfig[];
+  workspaceGroups?: WorkspaceGroup[];
   selectedRepoId: string;
   onSelectRepo: (id: string) => void;
   onChangeAutonomyPreset: (repoId: string, preset: AutonomyPreset) => void;
@@ -84,6 +86,7 @@ function planLabelKey(plan: RequirementIntakePlan) {
 export function HeroComposer({
   repo,
   repos,
+  workspaceGroups = [],
   selectedRepoId,
   onSelectRepo,
   onChangeAutonomyPreset,
@@ -116,31 +119,36 @@ export function HeroComposer({
     dispatch({ type: "custom_options", value: hasCustomOptions });
   }, [hasCustomOptions]);
 
-  const repoId = repo?.id ?? "";
+  const activeWorkspaceGroup = workspaceGroups.find((g) => g.id === selectedRepoId);
+  const isCrossRepoScope =
+    repos.length > 0 && (selectedRepoId === "__all__" || Boolean(activeWorkspaceGroup));
+  const singleRepoId = repo?.id ?? "";
+  const dispatchScopeId = isCrossRepoScope ? selectedRepoId : singleRepoId;
+
   useEffect(() => {
-    if (!repoId) {
+    if (!singleRepoId) {
       setStarterContext(null);
       return;
     }
-    const cached = starterCacheRef.current.get(repoId);
+    const cached = starterCacheRef.current.get(singleRepoId);
     if (cached) {
       setStarterContext(cached);
     }
     let cancelled = false;
     api
-      .getRepoStarterContext(repoId)
+      .getRepoStarterContext(singleRepoId)
       .then(({ context }) => {
-        starterCacheRef.current.set(repoId, context);
+        starterCacheRef.current.set(singleRepoId, context);
         if (!cancelled) setStarterContext(context);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [repoId]);
+  }, [singleRepoId]);
   const requirement = text.trim();
   const richCtx = useRichContextController({
-    repoId,
+    repoId: dispatchScopeId,
     value: text,
     onChange: (val) => {
       dispatch({ type: "text", value: val });
@@ -151,11 +159,11 @@ export function HeroComposer({
   const versionOk = !releaseMode || isSemver(version);
   // Release mode may run with an empty box; Rich Context (screenshots / resolved links) may also dispatch directly.
   const canRun = Boolean(
-    repoId &&
+    dispatchScopeId &&
       (requirement ||
         richCtx.attachments.length > 0 ||
         richCtx.resolvedLinks.length > 0 ||
-        (releaseMode && isSemver(version))) &&
+        (releaseMode && !isCrossRepoScope && isSemver(version))) &&
       versionOk &&
       busy === null,
   );
@@ -163,12 +171,13 @@ export function HeroComposer({
   const scopeTokens = formatScopeTokens(scope);
   const activePreset = inferAutonomyPreset(repo);
   const allowedRepoSet =
-    repo?.enforceModelAllowlist && repo.allowedModelIds?.length
+    !isCrossRepoScope && repo?.enforceModelAllowlist && repo.allowedModelIds?.length
       ? new Set(repo.allowedModelIds)
       : null;
 
   const buildPayload = (alignedSpec?: AlignedSpecContract) => ({
-    repoId,
+    repoId: dispatchScopeId,
+    ...(activeWorkspaceGroup ? { workspaceGroupId: activeWorkspaceGroup.id } : {}),
     // Scope paths become explicit `scope:<glob>` tokens, which core intake parses deterministically
     // into mandate.allowedPaths (packages/core/src/intake.ts extractScopeTags → inferModuleScopedPaths).
     requirement: withScopeTokens(requirement, scope),
@@ -253,7 +262,7 @@ export function HeroComposer({
   };
 
   const handlePreview = async () => {
-    if (!requirement || !repoId) return;
+    if (!requirement || !dispatchScopeId) return;
     setBusy("preview");
     setError("");
     try {
@@ -270,12 +279,12 @@ export function HeroComposer({
     priorDecisions?: AlignedDecisionItem[];
     requestDeeperRound?: boolean;
   }) => {
-    if (!requirement || !repoId) return;
+    if (!requirement || !dispatchScopeId) return;
     setBusy("align");
     setError("");
     try {
       const res = await api.alignSpec({
-        repoId,
+        repoId: dispatchScopeId,
         requirement: withScopeTokens(requirement, scope),
         priorDecisions: opts?.priorDecisions,
         requestDeeperRound: opts?.requestDeeperRound,
@@ -294,10 +303,10 @@ export function HeroComposer({
     setBusy("run");
     setError("");
     try {
-      if (releaseMode) {
+      if (releaseMode && singleRepoId) {
         const requirements = parseMilestoneRequirements(text);
         await api.createMilestone({
-          repoId,
+          repoId: singleRepoId,
           name: milestoneTitle.trim() || `Release ${version.trim()}`,
           targetVersion: version.trim().replace(/^v/, ""),
           requirements: requirements.length > 0 ? requirements : requirement ? [requirement] : [],
@@ -334,7 +343,7 @@ export function HeroComposer({
             ref={textareaRef}
             rows={4}
             value={text}
-            disabled={!repo}
+            disabled={repos.length === 0}
             onPaste={richCtx.onPaste}
             onChange={(e) => onChangeText(e.target.value, e.target.selectionStart)}
             onClick={(e) => richCtx.syncCursorMention(text, e.currentTarget.selectionStart)}
@@ -426,19 +435,31 @@ export function HeroComposer({
                   <span className="text-[10px] font-medium text-indigo-300">{t("projects.targetLabel")}:</span>
                 )}
                 <select
-                  value={repo?.id ?? ""}
+                  value={isCrossRepoScope ? selectedRepoId : (repo?.id ?? "")}
                   onChange={(e) => onSelectRepo(e.target.value)}
                   aria-label={t("header.repoSelect")}
-                  className="bg-transparent py-1 pr-2 text-xs text-zinc-200 max-w-[190px] rounded-full"
+                  className="bg-transparent py-1 pr-2 text-xs text-zinc-200 max-w-[220px] rounded-full"
                 >
                   {repos.length === 0 ? (
                     <option value="">{t("header.noRepo")}</option>
                   ) : (
-                    repos.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name} · {r.baseBranch}
-                      </option>
-                    ))
+                    <>
+                      {repos.length > 1 && (
+                        <option value="__all__">✦ {t("crossRepo.composerAllBadge")}</option>
+                      )}
+                      {workspaceGroups.map((grp) => (
+                        <option key={grp.id} value={grp.id}>
+                          ⬡ {t("crossRepo.composerGroupBadge")
+                            .replace("{name}", grp.name)
+                            .replace("{n}", String(grp.members.length))}
+                        </option>
+                      ))}
+                      {repos.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name} · {r.baseBranch}
+                        </option>
+                      ))}
+                    </>
                   )}
                 </select>
               </div>
@@ -507,7 +528,7 @@ export function HeroComposer({
 
           <div className="flex items-center gap-2 ml-auto">
             <kbd className="hidden sm:inline text-[10px] text-zinc-600 font-mono">⌘⏎</kbd>
-            {repo ? (
+            {repos.length > 0 ? (
               <>
                 <button
                   type="button"

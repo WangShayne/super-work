@@ -98,6 +98,19 @@ import type {
   BrowseDirsResponse,
   VerifyRemoteResponse,
   CloneOrPullResponse,
+  WorkspaceGroup,
+  WorkspaceGroupMember,
+  LinkedFullStackPreviewSession,
+  BarrierGroupRevertResult,
+  ImBotPlatform,
+  ImTransportMode,
+  PublicImChannelConfig,
+  ImChannelRuntimeStatus,
+  ImAuditLogEntry,
+  PocketNetworkConfig,
+  PocketPairingChallenge,
+  PublicPocketDeviceSession,
+  PocketStatusSummary,
 } from "./types.ts";
 
 export function getAuthToken(): string | undefined {
@@ -115,10 +128,23 @@ export function getAuthToken(): string | undefined {
   }
 }
 
+export function setAuthToken(token?: string): void {
+  try {
+    if (token?.trim()) {
+      localStorage.setItem("super_work_token", token.trim());
+    } else {
+      localStorage.removeItem("super_work_token");
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getAuthToken();
   const res = await fetch(path, {
     ...init,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -127,6 +153,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.text();
+    if (res.status === 401 && body.includes("pocketPairRequired")) {
+      window.dispatchEvent(new CustomEvent("super-work:pocket-pair-required"));
+    }
     throw new Error(body || `HTTP ${res.status}`);
   }
   return (await res.json()) as T;
@@ -1150,4 +1179,124 @@ export const api = {
     }>(`/api/setup/mcp-servers/${encodeURIComponent(id)}/test`, {
       method: "POST",
     }),
+
+  // --- v2.0.0 Cross-Repo Full-Stack Orchestration, Two-Way IM & Pocket Command Center ---
+  listWorkspaceGroups: () =>
+    request<{ groups: WorkspaceGroup[] }>("/api/workspace-groups"),
+
+  upsertWorkspaceGroup: (payload: {
+    id?: string;
+    name: string;
+    description?: string;
+    members: WorkspaceGroupMember[];
+  }) =>
+    request<{ group: WorkspaceGroup; groups: WorkspaceGroup[] }>("/api/workspace-groups", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteWorkspaceGroup: (id: string) =>
+    request<{ ok: boolean; groups: WorkspaceGroup[] }>(
+      `/api/workspace-groups/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
+
+  searchCrossRepoFiles: (query: string, groupId?: string) =>
+    request<{ files: RepoFileMatchItem[] }>(
+      `/api/cross-repo/files?q=${encodeURIComponent(query)}${groupId ? `&groupId=${encodeURIComponent(groupId)}` : ""}`,
+    ),
+
+  startBarrierLinkedPreview: (barrierGroupId: string, ttlMinutes = 15) =>
+    request<{ linked: LinkedFullStackPreviewSession }>(
+      `/api/barriers/${encodeURIComponent(barrierGroupId)}/linked-preview`,
+      {
+        method: "POST",
+        body: JSON.stringify({ ttlMinutes }),
+      },
+    ),
+
+  revertBarrierGroup: (barrierGroupId: string) =>
+    request<BarrierGroupRevertResult>(
+      `/api/barriers/${encodeURIComponent(barrierGroupId)}/revert`,
+      { method: "POST" },
+    ),
+
+  listImChannels: () =>
+    request<{
+      channels: PublicImChannelConfig[];
+      statuses: ImChannelRuntimeStatus[];
+      auditLogs: ImAuditLogEntry[];
+    }>("/api/im/channels"),
+
+  upsertImChannel: (payload: {
+    id?: string;
+    platform: ImBotPlatform;
+    name: string;
+    enabled?: boolean;
+    transport?: ImTransportMode;
+    botToken?: string;
+    appToken?: string;
+    appId?: string;
+    verificationToken?: string;
+    allowedSenderIds: string[] | string;
+    defaultTargetId?: string;
+    defaultRepoId?: string;
+    pushOnNeedsYou?: boolean;
+    pushOnDelivered?: boolean;
+    pushOnBlocked?: boolean;
+    attachPreviewScreenshot?: boolean;
+  }) =>
+    request<{
+      channel: PublicImChannelConfig;
+      channels: PublicImChannelConfig[];
+      statuses: ImChannelRuntimeStatus[];
+    }>("/api/im/channels", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteImChannel: (id: string) =>
+    request<{ ok: boolean; channels: PublicImChannelConfig[] }>(
+      `/api/im/channels/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
+
+  testImChannel: (id: string) =>
+    request<{ ok: boolean; messageId?: string; error?: string }>(
+      `/api/im/channels/${encodeURIComponent(id)}/test`,
+      { method: "POST" },
+    ),
+
+  getPocketStatus: () => request<PocketStatusSummary>("/api/pocket/status"),
+
+  updatePocketNetwork: (payload: Partial<PocketNetworkConfig>) =>
+    request<{
+      network: PocketNetworkConfig;
+      lanListenActive: boolean;
+      needsDaemonReload: boolean;
+    }>("/api/pocket/network", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  createPocketPairChallenge: (preferredBaseUrl?: string) =>
+    request<PocketPairingChallenge>("/api/pocket/pair", {
+      method: "POST",
+      body: JSON.stringify(preferredBaseUrl ? { preferredBaseUrl } : {}),
+    }),
+
+  exchangePocketPairCode: (code: string, deviceName?: string) =>
+    request<{ deviceToken: string; session: PublicPocketDeviceSession }>(
+      "/api/pocket/pair/exchange",
+      {
+        method: "POST",
+        body: JSON.stringify({ code, deviceName }),
+      },
+    ),
+
+  revokePocketDevice: (id: string) =>
+    request<{ ok: boolean; devices: PublicPocketDeviceSession[] }>(
+      `/api/pocket/devices/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
 };

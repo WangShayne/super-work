@@ -14,6 +14,7 @@ import type {
   RequirementRouteKind,
   Ticket,
   PublicModelProfile,
+  WorkspaceGroup,
 } from "../types.ts";
 import {
   HUMAN_ACTIONS,
@@ -28,6 +29,7 @@ import {
 interface HomeViewProps {
   repo: RepoConfig | undefined;
   repos: RepoConfig[];
+  workspaceGroups?: WorkspaceGroup[];
   selectedRepoId: string;
   onSelectRepo: (id: string) => void;
   onChangeAutonomyPreset: (repoId: string, preset: AutonomyPreset) => void;
@@ -47,6 +49,7 @@ interface HomeViewProps {
 export function HomeView({
   repo,
   repos,
+  workspaceGroups = [],
   selectedRepoId,
   onSelectRepo,
   onChangeAutonomyPreset,
@@ -150,19 +153,22 @@ export function HomeView({
         )}
       </div>
 
-      <HeroComposer
-        repo={repo}
-        repos={repos}
-        selectedRepoId={selectedRepoId}
-        onSelectRepo={onSelectRepo}
-        onChangeAutonomyPreset={onChangeAutonomyPreset}
-        modelProfiles={modelProfiles}
-        onSubmitted={onComposerSubmitted}
-        onOpenAddRepo={onOpenAddRepo}
-      />
+      <div id="pocket-dispatch-anchor">
+        <HeroComposer
+          repo={repo}
+          repos={repos}
+          workspaceGroups={workspaceGroups}
+          selectedRepoId={selectedRepoId}
+          onSelectRepo={onSelectRepo}
+          onChangeAutonomyPreset={onChangeAutonomyPreset}
+          modelProfiles={modelProfiles}
+          onSubmitted={onComposerSubmitted}
+          onOpenAddRepo={onOpenAddRepo}
+        />
+      </div>
 
       {pending.length > 0 && (
-        <section className="space-y-4" aria-label={t("needs.title")}>
+        <section id="pocket-needs-you-anchor" className="space-y-4" aria-label={t("needs.title")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-zinc-100">
               {t("needs.title")}{" "}

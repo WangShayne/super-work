@@ -3,15 +3,20 @@ import { buildProgressiveSpecAlignment } from "../align-studio.ts";
 import type { SpecAlignInput, SpecAlignResult } from "../types.ts";
 import type { KernelCoordinatorContext } from "./context.ts";
 import { syncRepoContractOp } from "./contract-playbook-coordinator.ts";
+import { resolveEffectiveIntakeRepoId } from "./cross-repo-coordinator.ts";
 
 export async function alignSpecOp(
   ctx: KernelCoordinatorContext,
   input: SpecAlignInput,
 ): Promise<SpecAlignResult> {
-  await syncRepoContractOp(ctx, input.repoId);
-  const repo = await ctx.stateStore.getRepo(input.repoId);
+  const effectiveRepoId = await resolveEffectiveIntakeRepoId(ctx.stateStore, {
+    repoId: input.repoId,
+    requirement: input.requirement,
+  });
+  await syncRepoContractOp(ctx, effectiveRepoId);
+  const repo = await ctx.stateStore.getRepo(effectiveRepoId);
   if (!repo) {
-    throw new Error(`Repository not found: ${input.repoId}`);
+    throw new Error(`Repository not found: ${effectiveRepoId}`);
   }
 
   const cleanTitle =

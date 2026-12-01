@@ -636,6 +636,9 @@ export interface PreviewProvider {
     autoDetectedCommand?: boolean;
     frameworkHint?: string;
     ttlMinutes?: number;
+    extraEnv?: Record<string, string>;
+    linkedUpstreamPort?: number;
+    linkedUpstreamTicketId?: string;
   }): Promise<PreviewSession>;
   stopPreview(previewId: string): Promise<PreviewSession | null>;
   stopPreviewsForTicket(ticketId: string): Promise<number>;

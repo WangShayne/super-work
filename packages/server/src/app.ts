@@ -12,8 +12,11 @@ import type {
 } from "@super-work/core";
 import {
   CliEnvironmentScanner,
+  ImBridgeManager,
+  isLoopbackAddress,
   MutableControlPlaneLLM,
   NotificationDispatcher,
+  PocketPairingManager,
   ServiceManager,
 } from "@super-work/drivers";
 import { Hono } from "hono";
@@ -29,7 +32,8 @@ import { registerMilestoneRoutes } from "./routes/milestone-routes.ts";
 import { registerRepoRoutes } from "./routes/repo-routes.ts";
 import { registerSetupSystemRoutes } from "./routes/setup-system-routes.ts";
 import { registerTicketRoutes } from "./routes/ticket-routes.ts";
-import { registerV195Routes } from "./routes/v195-routes.ts";
+import { registerAlignPreviewMcpRoutes } from "./routes/align-preview-mcp-routes.ts";
+import { registerCrossRepoPocketRoutes } from "./routes/cross-repo-pocket-routes.ts";
 
 export { maskApiKey, toPublicSetupStatus } from "./routes/context.ts";
 
@@ -44,12 +48,18 @@ export interface ServerAppDeps {
   serviceManager?: ServiceManager;
   authToken?: string;
   webDistDir?: string;
-  /** Optional test injection hooks for v1.9.5 visual diff & skills/MCP discovery. */
-  v195RouteOptions?: {
+  /** Optional test injection hooks for visual diff & skills/MCP discovery. */
+  alignPreviewMcpOptions?: {
     captureScreenshot?: import("@super-work/drivers").UrlScreenshotCaptureFn;
     globalSkillsDir?: string;
     mcpHomeDir?: string;
   };
+  /** Two-Way IM Bridge, Pocket Pairing Manager & bind info hooks. */
+  imBridge?: ImBridgeManager;
+  pocketManager?: PocketPairingManager;
+  dataDir?: string;
+  getServerBindInfo?: () => { host: string; port: number };
+  allowTestPeerIpHeader?: boolean;
 }
 
 function resolveEventTarget(
@@ -118,6 +128,15 @@ export function createServerApp(deps: ServerAppDeps): Hono {
   const notificationDispatcher =
     deps.notificationDispatcher ?? new NotificationDispatcher(stateStore);
   const serviceManager = deps.serviceManager ?? new ServiceManager({ authToken: deps.authToken });
+  const pocketManager = deps.pocketManager ?? new PocketPairingManager(stateStore);
+  const imBridge =
+    deps.imBridge ??
+    new ImBridgeManager({
+      stateStore,
+      artifactStore,
+      dataDir: deps.dataDir ?? process.cwd(),
+      disableBackgroundSockets: true,
+    });
   const expectedToken = deps.authToken?.trim() || undefined;
   const getActiveProviderName = () =>
     deps.mutableLlm?.providerName ?? deps.llmProviderName ?? "heuristic:local";
@@ -125,20 +144,69 @@ export function createServerApp(deps: ServerAppDeps): Hono {
 
   app.use("/api/*", cors());
 
-  if (expectedToken) {
-    app.use("/api/*", async (c, next) => {
-      if (c.req.method === "OPTIONS" || c.req.path.startsWith("/api/webhooks/")) {
+  const extractCookieToken = (cookieHeader?: string): string => {
+    if (!cookieHeader) return "";
+    for (const part of cookieHeader.split(";")) {
+      const [k, ...rest] = part.trim().split("=");
+      if (k === "sw_pocket_token" && rest.length > 0) {
+        try {
+          return decodeURIComponent(rest.join("="));
+        } catch {
+          return rest.join("=");
+        }
+      }
+    }
+    return "";
+  };
+
+  app.use("/api/*", async (c, next) => {
+    if (
+      c.req.method === "OPTIONS" ||
+      c.req.path.startsWith("/api/webhooks/") ||
+      c.req.path.startsWith("/api/im/webhook/") ||
+      c.req.path === "/api/pocket/pair/exchange"
+    ) {
+      return next();
+    }
+
+    const peerIp =
+      c.req.header("x-super-work-peer-ip") ??
+      (deps.allowTestPeerIpHeader ? c.req.header("x-super-work-test-peer-ip") : undefined) ??
+      "";
+    const isLoopback = !peerIp || isLoopbackAddress(peerIp);
+
+    const authHeader = c.req.header("authorization") ?? "";
+    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const queryToken = c.req.query("token")?.trim() ?? "";
+    const cookieToken = extractCookieToken(c.req.header("cookie"));
+    const deviceCandidate =
+      [bearer, queryToken, cookieToken].find((t) => t.startsWith("swd_")) ?? "";
+
+    if (expectedToken) {
+      if (bearer === expectedToken || queryToken === expectedToken) {
         return next();
       }
-      const authHeader = c.req.header("authorization") ?? "";
-      const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-      const queryToken = c.req.query("token")?.trim() ?? "";
-      if (bearer !== expectedToken && queryToken !== expectedToken) {
-        return c.json({ error: "Unauthorized" }, 401);
+      if (deviceCandidate && (await pocketManager.verifyDeviceToken(deviceCandidate, peerIp))) {
+        return next();
       }
-      return next();
-    });
-  }
+      return c.json({ error: "Unauthorized" }, 401);
+    }
+
+    if (!isLoopback) {
+      if (deviceCandidate && (await pocketManager.verifyDeviceToken(deviceCandidate, peerIp))) {
+        return next();
+      }
+      return c.json(
+        {
+          error: "Pocket device pairing required for non-loopback access.",
+          pocketPairRequired: true,
+        },
+        401,
+      );
+    }
+
+    return next();
+  });
 
   const buildTicketDetail = async (id: string) => {
     const ticket = await stateStore.getTicket(id);
@@ -289,7 +357,12 @@ export function createServerApp(deps: ServerAppDeps): Hono {
   registerAutonomyRoutes(routeCtx);
   registerMilestoneRoutes(routeCtx);
   registerMcpWebhookRoutes(routeCtx);
-  registerV195Routes(routeCtx, deps.v195RouteOptions);
+  registerAlignPreviewMcpRoutes(routeCtx, deps.alignPreviewMcpOptions);
+  registerCrossRepoPocketRoutes(routeCtx, {
+    imBridge,
+    pocketManager,
+    getServerBindInfo: deps.getServerBindInfo,
+  });
 
   // --- Real-time SSE Bus ---
   const liveBuffer = createLiveEventBuffer();

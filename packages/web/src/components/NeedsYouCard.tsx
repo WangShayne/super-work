@@ -324,6 +324,68 @@ export function NeedsYouCard({
         </div>
       )}
 
+      {item.contextPayload?.isUnifiedCrossRepoSignoff === true && (
+        <div className="rounded-lg border border-violet-500/35 bg-violet-500/10 p-3 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-violet-200">
+              ⬡ {t("crossRepo.unifiedSignoffBadge")}
+            </span>
+            {typeof item.contextPayload.barrierGroupId === "string" && (
+              <button
+                type="button"
+                disabled={previewBusy === "linked"}
+                onClick={async () => {
+                  setPreviewBusy("linked");
+                  setError("");
+                  try {
+                    const { linked } = await api.startBarrierLinkedPreview(
+                      String(item.contextPayload.barrierGroupId),
+                    );
+                    const isRemote =
+                      window.location.hostname !== "localhost" &&
+                      window.location.hostname !== "127.0.0.1";
+                    const openUrl = isRemote
+                      ? (linked.downstreamPreview.proxyPath ?? linked.downstreamPreview.url)
+                      : linked.downstreamPreview.url;
+                    window.open(openUrl, "_blank", "noopener,noreferrer");
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : String(err));
+                  } finally {
+                    setPreviewBusy(null);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-medium disabled:opacity-40 transition"
+              >
+                <ExternalLink className="w-3 h-3" />
+                {t("crossRepo.linkedPreviewBtn")}
+              </button>
+            )}
+          </div>
+          {Array.isArray(item.contextPayload.childSummaries) && (
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                item.contextPayload.childSummaries as Array<{
+                  ticketId: string;
+                  repoName: string;
+                  role?: string;
+                  branchName?: string;
+                }>
+              ).map((cs) => (
+                <button
+                  key={cs.ticketId}
+                  type="button"
+                  onClick={() => onInspectTicket(cs.ticketId)}
+                  className="px-2 py-0.5 rounded border border-violet-500/30 bg-zinc-950/70 font-mono text-[10px] text-zinc-200 hover:border-violet-400"
+                >
+                  {cs.repoName}
+                  {cs.role ? ` (${cs.role})` : ""} · {cs.branchName ?? cs.ticketId}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {hasDetails && (
         <div>
           <button

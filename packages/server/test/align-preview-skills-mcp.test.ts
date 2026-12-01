@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 async function createTempFixture() {
-  const root = await mkdtemp(join(tmpdir(), "sw-v195-test-"));
+  const root = await mkdtemp(join(tmpdir(), "sw-align-preview-test-"));
   tempDirs.push(root);
 
   const repoDir = join(root, "demo-repo");
@@ -118,7 +118,7 @@ async function createTempFixture() {
     kernel,
     stateStore,
     artifactStore,
-    v195RouteOptions: {
+    alignPreviewMcpOptions: {
       globalSkillsDir,
       mcpHomeDir,
       captureScreenshot: async () => {

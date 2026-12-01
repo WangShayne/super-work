@@ -6,6 +6,8 @@ import { GitLabConnectionsCard } from "../components/setup/GitLabConnectionsCard
 import { ModelRegistryStudio } from "../components/setup/ModelRegistryStudio.tsx";
 import { RepoModelPolicyCard } from "../components/setup/RepoModelPolicyCard.tsx";
 import { WorkerSkillsMcpStudio } from "../components/setup/WorkerSkillsMcpStudio.tsx";
+import { WorkspaceGroupsCard } from "../components/setup/WorkspaceGroupsCard.tsx";
+import { PocketAndImStudio } from "../components/setup/PocketAndImStudio.tsx";
 import { useI18n, type TranslationKey } from "../i18n.tsx";
 import type {
   AutonomyPreset,
@@ -36,6 +38,7 @@ interface SettingsViewProps {
   onSetupSaved: (next: PublicSetupStatus) => void;
   onInspectTicket: (ticketId: string) => void;
   onRefresh: () => void;
+  onSelectWorkspaceGroup?: (groupId: string) => void;
 }
 
 const FIELD =
@@ -103,6 +106,7 @@ export function SettingsView({
   onSetupSaved,
   onInspectTicket,
   onRefresh,
+  onSelectWorkspaceGroup,
 }: SettingsViewProps) {
   const { t } = useI18n();
   const [name, setName] = useState("");
@@ -410,6 +414,17 @@ export function SettingsView({
           onPatchRepo={onPatchRepo}
         />
       </Card>
+
+      {/* 4.7 Full-Stack Cross-Repo Workspace Groups */}
+      <WorkspaceGroupsCard
+        repos={repos}
+        groups={setupStatus?.config.workspaceGroups ?? []}
+        onSaved={onRefresh}
+        onSelectGroup={onSelectWorkspaceGroup}
+      />
+
+      {/* 4.8 Pocket Command Center (QR Pairing PWA) & Zero-Public-IP Two-Way IM Bots */}
+      <PocketAndImStudio repos={repos} />
 
       {/* 5. Notifications */}
       <Card title={t("settings.notif.title")}>

@@ -1,4 +1,4 @@
-// v1.9.5 Routes: Interactive Align Studio, Live Preview Visual Diff & Red-Box Rework, Skills & Read-Only MCP Bridge.
+// Routes: Interactive Align Studio, Live Preview Visual Diff & Red-Box Rework, Skills & Read-Only MCP Bridge.
 import {
   isReadOnlyMcpTool,
   newId,
@@ -28,7 +28,7 @@ function decodeBase64Bytes(raw: string): Uint8Array {
   return new Uint8Array(Buffer.from(b64, "base64"));
 }
 
-export function registerV195Routes(
+export function registerAlignPreviewMcpRoutes(
   ctx: ServerRouteContext,
   options?: {
     captureScreenshot?: UrlScreenshotCaptureFn;

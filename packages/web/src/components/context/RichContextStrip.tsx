@@ -129,7 +129,7 @@ export function useRichContextController({
   // Track cursor-aware `@<query>` mention token
   const syncCursorMention = useCallback(
     (nextText: string, explicitCursor?: number | null) => {
-      if (!repoId || repoId === "__all__") {
+      if (!repoId) {
         setAtToken(null);
         return;
       }
@@ -142,16 +142,19 @@ export function useRichContextController({
     [repoId, inputRef],
   );
 
-  // Debounced repo file search when `@` popover is active
+  // Debounced repo (or cross-repo) file search when `@` popover is active
   useEffect(() => {
-    if (!atToken || !repoId || repoId === "__all__") {
+    if (!atToken || !repoId) {
       setFileMatches([]);
       return;
     }
     let cancelled = false;
+    const isCrossRepo = repoId === "__all__" || repoId.startsWith("wsg_");
     const timer = window.setTimeout(() => {
-      api
-        .searchRepoFiles(repoId, atToken.query, 12)
+      const req = isCrossRepo
+        ? api.searchCrossRepoFiles(atToken.query, repoId.startsWith("wsg_") ? repoId : undefined)
+        : api.searchRepoFiles(repoId, atToken.query, 12);
+      req
         .then(({ files }) => {
           if (!cancelled) {
             setFileMatches(files);

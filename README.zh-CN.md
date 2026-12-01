@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v1.9.5-6366F1?style=flat-square" alt="Version v1.9.5" />
+  <img src="https://img.shields.io/badge/version-v0.4.0-6366F1?style=flat-square" alt="Version v0.4.0" />
   <img src="https://img.shields.io/badge/runtime-Bun_%3E%3D_1.3-18181B?style=flat-square&logo=bun" alt="Bun >= 1.3" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript Strict" />
   <img src="https://img.shields.io/badge/MCP-27_Tools-10B981?style=flat-square" alt="MCP 27 Tools" />
@@ -48,7 +48,7 @@ flowchart TB
     UI["Web 决策指挥舱 (React + Tailwind v4)"]
     CLI["super-work CLI (super-work do)"]
     MCP["零外部 SDK 原生 MCP 服务 (27 工具 · HTTP + stdio)"]
-    WH["双向签名 Webhook (GitHub · ChatOps · 移动审批卡)"]
+    WH["双向 IM (飞书 WS / Telegram / Slack) · 掌上指挥舱 PWA"]
   end
 
   subgraph Outer["外层治理基座 (@super-work/core)"]
@@ -114,7 +114,7 @@ super-work do "将鉴权中间件重构为可组合守卫" --preview
 super-work do "修复设置页深色模式对比度细节" --wait
 
 # 将需求归入指定版本发布里程碑
-super-work do "为运行摘要新增 CSV 导出支持" --milestone v1.9.5
+super-work do "为运行摘要新增 CSV 导出支持" --milestone v0.5.0
 ```
 
 ---
@@ -140,7 +140,8 @@ super-work do "为运行摘要新增 CSV 导出支持" --milestone v1.9.5
 - **不可变 `Mandate` 与 OS 原生硬沙箱**：通过 macOS Seatbelt / Linux `bwrap` 锁定写边界并屏蔽 `.env*`、`*.pem`、`*.key` 与只读 `super-work.json`；支持 `--tdd` 红绿测试文件内核级只读锁与收件箱 **「一键扩权并继续」**。
 - **三层自动化验收**：基于 Diff 波及面的 **增量门禁（`impact_scoped`）**、自动分配空闲端口的 **运行时服务冒烟门禁（`smokeCheck`）**，以及零第三方依赖的 **CDP 无头浏览器控制台与 PNG 像素级视觉回归门禁（`browserCheck`）**。
 
-### 4. 多尺度自主编排、GitHub / 私有 GitLab 全双工跟单与自愈
+### 4. 跨仓全栈联动、GitHub / 私有 GitLab 全双工跟单与自愈
+- **跨仓全栈协同组（`WorkspaceGroup`）与契约先行并行**：支持将前后端/共享库绑定为全栈工作区组，原生支持 `@repo:path` 跨仓文件补全、**契约先行并行（Contract-First Parallel）** 与 `shared_lib` 编译期串行调度、上游契约漂移对账（`contract_drift_reconcile`）、双 Worktree 动态端口全栈联调预览（`$SUPER_WORK_UPSTREAM_PORT`）、聚合原子签收与 `barrierGroupId` 逆序一键回滚。
 - **Smart Intake 智能路由**：结合只读代码探针（`ReadOnlyRepoProber`）自动将一句话需求路由为单工单（`lean` 精益快通或 `standard`）、跨模块/跨仓并发 `Epic DAG`，或量化指标驱动的 **目标战役（`goal_campaign`）**。
 - **GitHub PR & 自建私有 GitLab MR 全双工跟单**：完整采集 GitHub 行级 Diff Review 评论（`pulls/:number/comments`）与私有 GitLab MR 顶层评论、行级 `discussions` 及失败 Pipeline Job 日志尾部；`super-work` 自建 PR/MR 自动唤醒原分支闭环返修（上限 3 轮），人工外部 PR/MR 仅在显式 `@super-work` 召唤时安全接管并按需拉取远端源分支。
 - **定时巡航与 Watchdog 2.0 分级熔断**：按 Cron 静默巡检（无异常零垃圾工单），实时监测流静默与代码横跳，对瞬时故障（15 分钟）与额度/鉴权故障（24 小时）分级熔断换引擎接力，并在变基冲突时启动 **3-Way 语义冲突消解器**。
@@ -153,6 +154,7 @@ super-work do "为运行摘要新增 CSV 导出支持" --milestone v1.9.5
 ### 6. 越用越聪明的仓库记忆、Skills 技能包与双层 MCP 生态
 - **自净化经验与判例沉淀**：**Playbook 经验库**内置噪声卫生审计（自动拦截一次性审批备注污染并支持一键清理），**Casebook 历史判例库**支持 SQLite FTS5 混合召回并在工单回滚时自动翻转为反面避坑警示，配合隔离 **Golden Eval 黄金评测台** 与 **`VACUUM INTO` 零锁在线热备份/原子恢复**。
 - **Skills 技能包按需挂载与只读 Worker MCP 工具桥**：自动注入仓库 `AGENTS.md` / `CLAUDE.md` 规范，并从仓库 `.agents/skills`、`.claude/skills` 与全局 `~/.agents/skills` 按任务自动精选 `<= 2` 个 `SKILL.md`（避免全量塞爆上下文）；支持一键扫描导入本机 Claude / Cursor / Codex MCP 配置（自动剔除 `super-work` 防递归死循环、密钥脱敏存储、默认开启 `readOnlyFilter` 硬拦截写副作用工具），双轨桥接至 `ApiWorkerDriver` 与 `ClaudeCodeDriver`。
+- **掌上指挥舱 PWA 与零公网双向 IM 控制面**：原生支持飞书长连接（零外部 SDK 二进制 `pbbp2.Frame` WebSocket）、Telegram `getUpdates` 长轮询与 Slack Socket Mode，内网直连无需公网域名；支持引用回复精准拍板/纠偏、自然语言与截图派单、高信噪比三节点推送；配合扫码/6 位 PIN 配对（Tailscale / 局域网自动发现、SHA-256 设备令牌）与 `:4318` 单端口手机真机预览反向代理 + 触控红框标注。
 - **原生生态互联**：零外部 SDK 的外层 **MCP JSON-RPC 2.0 服务**（`GET/POST /api/mcp` 与 `super-work mcp` stdio 桥接）暴露 **27 个工具与 3 个资源**，并支持 GitHub HMAC 入站 Webhook、飞书/Slack/Discord 通知及防爬虫误触的移动端签名拍板卡片。
 
 ---
@@ -252,9 +254,9 @@ bun run setup         # 终端交互式 CLI 环境扫描与模型引导配置
 | **审查、快照与真机预览** | `GET/POST /api/tickets/:id/review-comments`、`GET /api/tickets/:id/checkpoints`、`POST /api/tickets/:id/checkpoints/:cpId/restore`、`GET/POST/DELETE /api/previews`、`POST /api/tickets/:id/{visual-diff,visual-rework}` |
 | **收件箱、发件箱与合并列车** | `GET /api/inbox`、`POST /api/inbox/:id/resolve`、`POST /api/inbox/batch-resolve`、`GET /api/outbox`、`GET /api/merge-train`、`POST /api/merge-train/{flush,:id/eject}` |
 | **里程碑、战役与巡航** | `GET/POST /api/milestones`、`POST /api/milestones/:id/{release,cancel}`、`GET/POST /api/campaigns`、`GET/POST /api/routines`、`POST /api/routines/:id/run` |
-| **仓库、GitLab、记忆与评测** | `GET/POST /api/repos`、`PATCH/DELETE /api/repos/:id`、`GET /api/repos/:id/starter-context`、`GET/POST/DELETE /api/gitlab-connections`、`POST /api/repos/:id/contract/{sync,export}`、`GET /api/memory/search`、`GET/POST /api/evals/{cases,run}` |
+| **仓库、全栈组、记忆与评测** | `GET/POST /api/repos`、`PATCH/DELETE /api/repos/:id`、`GET/POST/DELETE /api/workspace-groups*`、`GET /api/cross-repo/files`、`POST /api/barriers/:groupId/{linked-preview,revert}`、`GET/POST/DELETE /api/gitlab-connections`、`GET /api/memory/search`、`GET/POST /api/evals/{cases,run}` |
 | **模型池、Skills/MCP 与遥测** | `GET /api/health`、`GET /api/setup/status`、`POST /api/setup/{quick-start,scan,configure,test-model,models}`、`GET /api/skills`、`GET/POST/PATCH/DELETE /api/setup/mcp-servers*`、`GET /api/system/leaderboard`、`GET/POST /api/system/{doctor,doctor/fix,engines,backups,reload}`、`GET /api/metrics`、`GET /api/digest` |
-| **实时流、MCP 与 Webhook** | `GET /api/events`（SSE + 按工单重放缓冲）、`GET/POST /api/mcp`（JSON-RPC 2.0）、`POST /api/webhooks/{github,gitlab,chatops}`、`GET/POST /api/webhooks/action` |
+| **掌上指挥舱、双向 IM、MCP 与实时流** | `GET /api/events`（SSE）、`GET/POST /api/mcp`、`GET/POST/PATCH/DELETE /api/im/channels*`、`GET /api/pocket/{status,network}`、`POST /api/pocket/{pair,pair/exchange}`、`DELETE /api/pocket/devices/:id`、`ALL /api/previews/:id/proxy/*`、`POST /api/webhooks/{github,gitlab,chatops}` |
 
 ---
 
@@ -262,3 +264,4 @@ bun run setup         # 终端交互式 CLI 环境扫描与模型引导配置
 
 - **完整操作与实战手册**：[USAGE.zh-CN.md](./USAGE.zh-CN.md) · [USAGE.md](./USAGE.md)
 - **架构设计、核心契约与版本演进志**：[ARCHITECTURE.zh-CN.md](./ARCHITECTURE.zh-CN.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)
+- **工程护栏与贡献规范**：[AGENTS.md](./AGENTS.md)

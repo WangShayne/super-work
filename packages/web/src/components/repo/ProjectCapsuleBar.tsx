@@ -1,10 +1,11 @@
-import { FolderGit2, Layers, Plus } from "lucide-react";
+import { FolderGit2, GitFork, Layers, Plus } from "lucide-react";
 import { useI18n } from "../../i18n.tsx";
-import type { RepoConfig } from "../../types.ts";
+import type { RepoConfig, WorkspaceGroup } from "../../types.ts";
 import { ALL_PROJECTS_ID, type RepoLiveStats } from "../../utils/multiProject.ts";
 
 interface ProjectCapsuleBarProps {
   repos: RepoConfig[];
+  workspaceGroups?: WorkspaceGroup[];
   selectedRepoId: string;
   allowAllProjects?: boolean;
   statsByRepo: Map<string, RepoLiveStats>;
@@ -15,6 +16,7 @@ interface ProjectCapsuleBarProps {
 
 export function ProjectCapsuleBar({
   repos,
+  workspaceGroups = [],
   selectedRepoId,
   allowAllProjects = true,
   statsByRepo,
@@ -61,6 +63,30 @@ export function ProjectCapsuleBar({
             )}
           </button>
         )}
+
+        {allowAllProjects &&
+          workspaceGroups.map((grp) => {
+            const active = selectedRepoId === grp.id;
+            return (
+              <button
+                key={grp.id}
+                type="button"
+                onClick={() => onSelectRepo(grp.id)}
+                aria-pressed={active}
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-medium transition ${
+                  active
+                    ? "border-violet-500/50 bg-violet-500/15 text-violet-100 shadow-sm"
+                    : "border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
+                }`}
+              >
+                <GitFork className="w-3.5 h-3.5 text-violet-400" aria-hidden="true" />
+                <span className="max-w-[140px] truncate">{grp.name}</span>
+                <span className="text-[10px] font-mono text-violet-300/80">
+                  {grp.members.length}
+                </span>
+              </button>
+            );
+          })}
 
         {repos.map((r) => {
           const active = !isAllSelected && selectedRepoId === r.id;

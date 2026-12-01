@@ -4,7 +4,7 @@
 
 # `super-work` 架构设计与核心契约
 
-基于 DeepSeek Harness 团队《*Super-agent 设计探索：迈向更自主的 Agent 系统*》的核心思想，本文档定义 `super-work`（`v1.9.5`）的双基座总体拓扑、工单阶段状态机、八大核心契约与版本演进脉络。
+基于 DeepSeek Harness 团队《*Super-agent 设计探索：迈向更自主的 Agent 系统*》的核心思想，本文档定义 `super-work`（`v0.4.0` 基线 / `v0.5.0-dev`）的双基座总体拓扑、工单阶段状态机、八大核心契约与里程碑演进脉络。
 
 > **核心设计公理**：AI 辅助研发的主要瓶颈是**人类的注意力带宽**而非单轮模型推理能力。`super-work` 将常驻轻量的分诊监督控制面与沙箱隔离的编码执行面彻底解耦，所有外部写副作用均须通过确定性质量门禁与幂等的 `Transactional Outbox` 受控释放。
 
@@ -15,7 +15,7 @@
 1. [系统总体拓扑 —— 双基座（Dual-Harness）架构](#1-系统总体拓扑--双基座dual-harness架构)
 2. [工单阶段流水线状态机](#2-工单阶段流水线状态机)
 3. [八大核心架构契约](#3-八大核心架构契约)
-4. [版本演进志（`v0.4` → `v1.9.5`）](#4-版本演进志v04--v195)
+4. [里程碑演进志（`v0.1.0` → `v0.5.0`）](#4-里程碑演进志v010--v050)
 
 ---
 
@@ -177,22 +177,12 @@ stateDiagram-v2
 
 ---
 
-## 4. 版本演进志（`v0.4` → `v1.9.5`）
+## 4. 里程碑演进志（`v0.1.0` → `v0.5.0`）
 
-- **`v0.4.0 – v0.9.0`（编排内核与生态奠基）**：落地双通道 `Transactional Outbox`（`--no-ff` 本地合入 + 一键 `git revert -m 1` 与 GitHub PR 自动返修）、`super-work.json` 工程契约、自进化 Playbook 与 FTS5 Casebook、定时巡航、Arena 双引擎竞速、自适应 Epic 重规划、OS Seatbelt/`bwrap` 硬沙箱、CDP 视觉门禁、阶段快照、交互式 DAG Studio、双向签名 Webhook 与零外部 SDK 原生 MCP 服务。
-- **`v1.0.0`（GA 模块化拆分与行级审查台）**：将内核子域拆分为 `packages/core/src/kernel/*` 协调器；上线 `0–100` `evaluateTicketRisk` 风险门禁、行级锚定审查工作台（`ticket_review_comments`）、3-Way 语义冲突消解器、`StageSpan` 耗时瀑布流、`SystemDoctor`、`VACUUM INTO` 热备与可组合任务蓝图。
-- **`v1.1.0`（智能探针控制面与黄金评测台）**：上线两层只读代码探针 `ReadOnlyRepoProber`、`⌘K` 幕僚长问答（`POST /api/chief/ask`）、收件箱低风险批量签批、回合中 `Live Steer`、结构化 `[ASK_HUMAN]` 澄清提问、`StageToolProfile` 工具画像、隔离 `eval-worktrees/` 黄金评测回放、原子热恢复与跨仓知识包（**19 个 MCP 工具**）。
-- **`v1.2.0`（目标战役、投机合并列车与系统常驻服务）**：完成存储/内核/路由三层拆分；上线指标驱动 `GoalCampaign` 循环与单调回退、并行投机 `MergeTrain` 与跨仓屏障、只读不可变 `super-work.json` + 确定性生命周期 Hooks，以及 `launchd` / `systemd --user` 常驻服务管理（**21 个 MCP 工具**）。
-- **`v1.3.0`（自举金丝雀热演进、Smart Intake 与 `GeminiCliDriver`）**：上线 `POST /api/intake` 智能需求直投、`BunSelfHostRunner` Boot Canary + WAL 排空热重载（失败自动 Revert）、`GeminiCliDriver`、Monorepo 工作树软链镜像与无饥饿 Outbox 认领（**23 个 MCP 工具**）。
-- **`v1.4.0`（里程碑波次编排、增量门禁与飞行记录仪）**：上线影响面增量验证门禁、多需求拓扑波次 `Milestone` 与双语发布说明合成器、符号/行号精准地图注入 + 代码热点雷达，以及 SQLite 飞行记录仪与运行摘要（**25 个 MCP 工具**）。
-- **`v1.5.0`（里程碑暂存分支与无损 Squash 发版）**：新增 `integrationMode: "milestone_branch"` 单次签收暂存分支、文件树一致性校验 `squashReleaseCommit`、引擎熔断器（`GET/POST /api/system/engines`）、溢出护盾与已发布里程碑归档（**26 个 MCP 工具**）。
-- **`v1.6.0`（Playbook 卫生治理、门禁复用 KPI 与 GitHub Release）**：新增 `evaluatePlaybookRuleHygiene` 防污染审计与 `manage_playbook_hygiene`、显式勾选 `saveToPlaybook`、飞行记录仪门禁复用与韧性统计、`quota_exhausted` 确定性识别，以及前置校验的 `createGithubRelease`（**27 个 MCP 工具**）。
-- **`v1.7.0`（分级熔断、Watchdog 2.0 遥测与纯类型子路径）**：实现 15 分钟瞬时冷却 vs 24 小时持久熔断分级、里程碑发版 Canary、Safe-Refactor 自动守卫、Watchdog 2.0 延时与 Flake 重试摘要计数，以及 `@super-work/core/types` 前后端零运行时隔离。
-- **`v1.8.0`（Super-Agent First —— 消费级界面，专业级引擎）**：重塑单栏 `HeaderBar` 与三大空间（`首页 / 历史 / 设置` + 可折叠 `引擎室`）、`受控 / 智能 / 全权`（`AutonomyPreset`）授权拨盘、一键零配置引导与仓库自动检测、`批准 / 回答 / 解除阻塞` 三动词收件箱分类，以及 `super-work do` 主指令。
-- **`v1.8.1`（统一平级大模型池与对称驱动）**：落地 CLI 与 API 平级 `ModelProfile` 注册表（`ModelRegistryStudio`）、控制面与执行面对称调度（`ApiWorkerDriver`）、CLI 按次中转网关注入、`POST /api/setup/test-model`、安全删除回退及单任务 `preferredModelId` 指定。
-- **`v1.8.2`（双基座清晰化、一键智能搭配与 `/models` 实时发现）**：推出角色优先 `ModelRoleBoard`、一键推荐搭配、纯函数反模式顾问 `modelAdvisor`、渐进式 CLI 中转折叠，以及上游 `/models` 与 `/model` 实时模型拉取（`POST /api/setup/models`、`FetchedModelPicker`）。
-- **`v1.8.3`（可取消快捷模板、可视化实时执行流与直接自举发版）**：实现纯函数快捷胶囊状态机 `starterComposer`（二次点击取消/跨模板切换/清空）、服务端 `LiveEventBuffer` SSE 重连回放、结构化 `liveStream` 解析与首页/抽屉 `LiveExecutionFeed`（阶段感知状态徽标 + 抽屉顶部内嵌 `NeedsYouCard`）、路由与 Worker `git push` 副作用对齐、零工单直接发版里程碑、`POST /api/milestones/:id/cancel`、首页待发布卡片完整发版开关，以及 `direct_main` 回溯 `origin/<base>` 无损 Squash。
-- **`v1.8.4`（全权自动发版、图形化目录选择与远端推送后关单）**：新增本地仓库可视化目录选择器（`PathPickerField`）与远端仓库鉴权校验拉取（`RemoteRepoPanel`）、全权模式自动补丁发版协调器，以及严格绑定远端 `git push` 成功的自动关闭 Issue 闭环。
-- **`v1.8.5`（多项目指挥舱、12 款主流 CLI、自建私有 GitLab 与精益提速）**：上线多项目胶囊栏 `ProjectCapsuleBar`（`全部项目` 总览 + 按锁文件自动初始化 `node_modules`）、仓库感知快捷示例胶囊（`GET /api/repos/:id/starter-context`）、12 款内置主流编码 CLI（`claude`/`codex`/`opencode`/`gemini`/`dsh`/`grok`/`pi`/`qwen`/`aider`/`goose`/`kimi`/`cursor`）+ 自定义 `custom` CLI 模板、自建私有 GitLab 共享连接全生命周期（多级子组拉取、Issue 轮询、`POST /api/webhooks/gitlab`、提 MR 与推送后关单）、`lean` 精益提速流水线（`implement -> review -> rebase`）、SSE 重连与单调 `eventRevision` 状态同步修复，以及安全移除仓库 `DELETE /api/repos/:id`。
-- **`v1.9.0`（富上下文直投、门禁+盲审并发冲刺、按仓模型白名单与实战榜单、PR/MR 全双工跟单）**：上线全场景富上下文输入（`HeroComposer`、`DeepDiveDrawer` 纠偏栏与 `NeedsYouCard` 支持粘贴/拖拽截图、`@文件/目录` 模糊补全自动并入 `Mandate.allowedPaths`、GitHub/GitLab Issue·PR·MR URL 自动解析，配合多模态直通与纯文本模型自动视觉摘要降级）、二期极致提速（`implement` 确定性门禁与异构 Diff 盲审 `Promise.all` 并发执行 + 门禁失败 `350 ms` 快速熔断盲审省 Token + 双绿直通 `rebase`，以及单活跃仓 1 个 `warm-worktrees/<repoId>` 预热工作树 `< 100 ms` 秒级认领）、按仓模型角色覆盖 + 严格模型合规白名单硬围栏（`enforceModelAllowlist`）+ SQLite 引擎实战胜率榜单（`GET /api/system/leaderboard`，`>= 3` 次运行自适应加权选模），以及 GitHub 行级评审与私有 GitLab MR/Pipeline 全双工跟单（自建单自动闭环返修，外部人工 PR/MR 显式 `@super-work` 按需接管）。
-- **`v1.9.5`（对话式先对齐再动手、一键真机预览舱与红框标注重修、Skills 技能包与只读 MCP 工具桥）**：新增显式 **「先对齐」规格澄清工作台**（`POST /api/specs/align` 结合只读探针开展 1–3 轮渐进式澄清问答，合成 `AlignedSpecContract` 固化于工单记忆并锁定 `Mandate.allowedPaths`）、**零配置真机交互预览舱 2.0 与红框标注重修**（自动探测 Vite/Vue/React/Next/Nuxt/Astro/Monorepo Web/静态页预览命令、15 分钟闲置自动休眠、抽屉与待拍板卡内嵌桌面/平板/手机响应式切换、按需双工作树 Before/After CDP 像素级视觉对比 `POST /api/tickets/:id/visual-diff` 及 HTML5 `<canvas>` 红框圈选标注重修 `POST /api/tickets/:id/visual-rework`），以及 **Skills 技能包按需挂载与外部只读 MCP 工具桥**（自动注入 `AGENTS.md`/`CLAUDE.md` 并按任务精选 `<= 2` 个 `SKILL.md`；一键扫描导入本机 Claude/Cursor/Codex MCP 配置、防 `super-work` 自递归回路、默认 `readOnlyFilter` 硬拦截写工具，双轨桥接至 `ApiWorkerDriver` 与 `ClaudeCodeDriver`）。
+> 版本与模块命名规范见根目录 [AGENTS.md](./AGENTS.md)：日常提交与发版打 Tag 严格解耦，版本号沿 `v0.x.y` 连续递增不跳号，所有源码与测试均按业务领域职责命名。
+
+- **`v0.1.0`（双基座编排内核与沙箱治理奠基）**：确立外层治理基座（`@super-work/core`）与内层编码基座（`@super-work/drivers`）解耦架构；落地隔离 `git worktree`、不可变 `Mandate` 与 macOS Seatbelt / Linux `bwrap` 硬沙箱、`0–100` 风险门禁、双通道 `Transactional Outbox`（`--no-ff` 本地合入 + 一键 `git revert -m 1` 与 GitHub PR 返修）、3-Way 语义冲突消解器、行级审查工作台、Playbook / FTS5 Casebook 记忆库与零外部 SDK 原生 MCP 服务。
+- **`v0.2.0`（智能探针、自举金丝雀、投机合并列车与里程碑波次）**：上线两层只读代码探针 `ReadOnlyRepoProber`、Smart Intake 智能路由、`BunSelfHostRunner` Boot Canary 自举热重载（失败自动 Revert）、并行投机 `MergeTrain`、指标驱动 `GoalCampaign`、多需求拓扑波次 `Milestone` 无损 Squash 发版、Playbook 噪声卫生审计，以及 15m/24h 分级熔断与自适应 Watchdog 2.0（**27 个原生 MCP 工具**）。
+- **`v0.3.0`（Super-Agent 指挥舱、12 款平级 CLI + API 模型池与多项目 GitLab）**：重塑消费级三空间 Web 指挥舱（`受控 / 智能 / 全权` 授权拨盘与 `批准 / 回答 / 解除阻塞` 三动词收件箱）、12 款内置主流编码 CLI 与 HTTP API 平级 `ModelProfile` 模型池（支持 `/models` 实时发现与按次中转注入）、`LiveEventBuffer` SSE 断线重放、多项目胶囊栏与自建私有 GitLab 共享连接。
+- **`v0.4.0`（富上下文、并发门禁盲审、对话式先对齐、真机预览 2.0 与 Skills/只读 MCP 桥）**：落地多模态截图/`@文件`/Issue·PR·MR 富上下文直投、预热工作树池（`< 100 ms` 认领）+ 门禁与异构盲审 `Promise.all` 并发冲刺、按仓模型白名单合规锁与实战胜率榜单、GitHub/GitLab 行级评审全双工跟单、1–3 轮渐进式「先对齐」规格工作台、零配置真机预览舱（Before/After 像素对比 + 红框标注重修），以及 `SKILL.md` 按需挂载与外部只读 Worker MCP 桥。
+- **`v0.5.0-dev`（当前主干待发 —— 跨仓全栈联动、掌上指挥舱 PWA 与免公网双向 IM）**：新增「全部项目」直投与命名「全栈项目组（`WorkspaceGroup`）」双模式跨仓编排（`@repo:path` 跨仓检索、契约先行并发编码 + 漂移自动对账、双工作树端口桥接真机联调、单张跨仓总签收卡、Companion PR/MR 互链与按逆序一键整组原子回滚）；原生内置飞书 `pbbp2` 长连接、Telegram 长轮询与 Slack Socket Mode 免公网双向 IM（强制发送者白名单、引用回复上下文路由、三节点高信噪比截图推卡），以及一次性 SVG 二维码配对、本机零打扰 / 非回环强鉴权、`:4318` 单端口预览反向代理与手机底部大拇指导航 PWA。

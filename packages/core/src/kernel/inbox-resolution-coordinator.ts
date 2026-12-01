@@ -25,6 +25,7 @@ import { adoptArenaCandidateWinnerOp, cleanupArenaCandidateWorktreesOp } from ".
 import { deliverCampaignOp, startCampaignOp } from "./campaign-coordinator.ts";
 import type { KernelCoordinatorContext } from "./context.ts";
 import { applyEpicReplanProposalOp } from "./epic-replan-coordinator.ts";
+import { resolveUnifiedCrossRepoSignoffOp } from "./cross-repo-coordinator.ts";
 import { type ReleaseMilestoneOptions, cancelMilestoneOp, releaseMilestoneOp } from "./milestone-coordinator.ts";
 
 function utcTodayString(): string {
@@ -263,6 +264,17 @@ export async function resolveInboxItemOp(
       };
     }
   } else if (item.kind === "outbox_signoff") {
+    if (item.contextPayload.isUnifiedCrossRepoSignoff === true) {
+      nextTicket = await resolveUnifiedCrossRepoSignoffOp(
+        ctx,
+        item,
+        baseTicket,
+        decision,
+        note,
+        options?.deliveryAction,
+      );
+      return { item: resolvedItem, ticket: nextTicket };
+    }
     const outboxId = item.contextPayload.outboxId as string | undefined;
     const entries = outboxId
       ? [await ctx.stateStore.getOutboxEntry(outboxId)].filter((x): x is OutboxEntry => x !== null)

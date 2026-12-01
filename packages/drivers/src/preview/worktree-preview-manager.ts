@@ -65,6 +65,9 @@ export class WorktreePreviewManager implements PreviewProvider {
     autoDetectedCommand?: boolean;
     frameworkHint?: string;
     ttlMinutes?: number;
+    extraEnv?: Record<string, string>;
+    linkedUpstreamPort?: number;
+    linkedUpstreamTicketId?: string;
   }): Promise<PreviewSession> {
     const cleanCmd = input.command.trim();
     if (!cleanCmd) {
@@ -103,6 +106,7 @@ export class WorktreePreviewManager implements PreviewProvider {
 
     const env: NodeJS.ProcessEnv = {
       ...process.env,
+      ...(input.extraEnv ?? {}),
       PORT: String(port),
       SUPER_WORK_PREVIEW_PORT: String(port),
       SUPER_WORK_PREVIEW_URL: url,
@@ -137,6 +141,9 @@ export class WorktreePreviewManager implements PreviewProvider {
         ...(input.frameworkHint ? { frameworkHint: input.frameworkHint } : {}),
         port,
         url,
+        proxyPath: `/api/previews/${id}/proxy/`,
+        ...(input.linkedUpstreamPort ? { linkedUpstreamPort: input.linkedUpstreamPort } : {}),
+        ...(input.linkedUpstreamTicketId ? { linkedUpstreamTicketId: input.linkedUpstreamTicketId } : {}),
         status: "starting",
         pid: child.pid,
         outputTail: "",

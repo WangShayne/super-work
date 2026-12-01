@@ -41,3 +41,6 @@ export * from "./align-studio.ts";
 export * from "./preview-autodetect.ts";
 export * from "./skill-matcher.ts";
 export * from "./worker-mcp-safety.ts";
+export * from "./cross-repo-orchestrator.ts";
+export * from "./im-command-router.ts";
+export * from "./qr-svg.ts";
