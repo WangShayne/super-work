@@ -4,7 +4,7 @@
 
 # `super-work` Usage Guide
 
-This guide walks you through first-run onboarding, configuring the Dual-Harness Model Pool plus Skills & Read-Only MCP Bridges, orchestrating Cross-Repo Full-Stack groups, connecting Pocket PWA & Two-Way IM bots, and publishing releases (`v0.5.0`).
+This guide walks you through first-run onboarding, configuring the Dual-Harness Model Pool plus Skills & Read-Only MCP Bridges, orchestrating Cross-Repo Full-Stack groups, connecting Pocket PWA & Two-Way IM bots, and publishing releases (`v0.5.1`).
 
 ---
 

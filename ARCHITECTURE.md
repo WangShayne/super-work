@@ -4,7 +4,7 @@
 
 # `super-work` Architecture & Core Contracts
 
-Grounded in the DeepSeek Harness team's essay *"Exploring Super-agent Design: Towards a More Autonomous Agent System"*, this document specifies the Dual-Harness architecture, ticket state machine, core invariants, and milestone evolution of `super-work` (`v0.5.0`).
+Grounded in the DeepSeek Harness team's essay *"Exploring Super-agent Design: Towards a More Autonomous Agent System"*, this document specifies the Dual-Harness architecture, ticket state machine, core invariants, and milestone evolution of `super-work` (`v0.5.1`).
 
 > **Design Axiom**: The primary bottleneck in AI-assisted engineering is **human attention bandwidth**, not single-turn LLM intelligence. `super-work` decouples persistent lightweight governance/triage from sandboxed coding execution, gating every external side effect through deterministic verification and an idempotent `Transactional Outbox`.
 
@@ -15,7 +15,7 @@ Grounded in the DeepSeek Harness team's essay *"Exploring Super-agent Design: To
 1. [System Topology — Dual-Harness Architecture](#1-system-topology--dual-harness-architecture)
 2. [Ticket Stage Pipeline State Machine](#2-ticket-stage-pipeline-state-machine)
 3. [Core Architectural Contracts](#3-core-architectural-contracts)
-4. [Milestone Evolution Log (`v0.1.0` → `v0.5.0`)](#4-milestone-evolution-log-v010--v050)
+4. [Milestone Evolution Log (`v0.1.0` → `v0.5.1`)](#4-milestone-evolution-log-v010--v051)
 
 ---
 
@@ -177,7 +177,7 @@ Defined in [milestone.ts](./packages/core/src/milestone.ts), [milestone-coordina
 
 ---
 
-## 4. Milestone Evolution Log (`v0.1.0` → `v0.5.0`)
+## 4. Milestone Evolution Log (`v0.1.0` → `v0.5.1`)
 
 > See [AGENTS.md](./AGENTS.md) for versioning and domain-naming guardrails: commits are strictly decoupled from release tags, `v0.x.y` increments sequentially without skipping numbers, and all source/test files are named by domain responsibility.
 
@@ -186,3 +186,4 @@ Defined in [milestone.ts](./packages/core/src/milestone.ts), [milestone-coordina
 - **`v0.3.0` (Super-Agent Command Center, 12-CLI + API Model Pool & Multi-Project GitLab)**: Introduced the 3-space Web Command Center (`Guarded / Smart / Autonomous` dial & `Approve / Answer / Unblock` inbox taxonomy), unified peer `ModelProfile` registry across 12 coding CLIs and HTTP APIs (`/models` live discovery + per-run relay env), `LiveEventBuffer` SSE replay, `ProjectCapsuleBar`, and shared self-hosted GitLab connections.
 - **`v0.4.0` (Rich Context, Concurrent Gate+Review, Align Studio, Live Preview Pod 2.0 & Skills/Read-Only MCP Bridge)**: Shipped multimodal screenshot/`@file`/Issue·PR·MR Rich Context intake, `< 100 ms` pre-warmed worktrees + `Promise.all` concurrent gate & blind diff review, per-repo model allowlist compliance locks & empirical leaderboard, full-duplex GitHub/GitLab inline review follow-up, 1–3 round **Align First** studio, zero-config Live Preview Pod 2.0 (Before/After pixel diff + red-box visual rework), and on-demand `SKILL.md` matching + read-only Worker MCP bridge.
 - **`v0.5.0` (Cross-Repo Full-Stack Orchestration, Pocket PWA & Two-Way IM)**: Added `All Projects` + named `WorkspaceGroup` cross-repo orchestration (`@repo:path` search, Contract-First Parallel execution + drift reconciliation, dual-worktree linked full-stack previews, unified cross-repo sign-off cards, Companion PR/MR links, and 1-click reverse-order atomic barrier revert); zero-public-IP two-way IM bots (Feishu `pbbp2` WebSocket, Telegram long-polling, Slack Socket Mode with strict `allowedSenderIds`, quote-reply routing, and high-SNR screenshot cards); plus one-time SVG QR pairing, loopback-friendly / non-loopback-fenced Pocket access, `:4318` single-port preview reverse proxy, and mobile thumb-nav PWA.
+- **`v0.5.1` (Android WebAPK Standalone PWA Install, Local-CA HTTPS `:4319`, ISO 18004 QR & Pairing Polish)**: Added WebAPK-compliant `192x192` / `512x512` PNG icons (separate `any` & `maskable` entries) and `/sw.js` app-shell Service Worker; added automatic persistent local Root CA (`/api/pocket/ca.crt`) + `<=365`-day LAN/Tailscale IP SAN leaf TLS listener on `:4319` with cross-origin token/cookie handoff; fixed `qr-svg.ts` ISO/IEC 18004 MSB→LSB Format Information bits and dark-module reservation; eliminated the post-`?pairCode=` 401 modal race and added automatic SSE reconnect upon token exchange.
