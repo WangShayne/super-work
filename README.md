@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.4.0-6366F1?style=flat-square" alt="Version v0.4.0" />
+  <img src="https://img.shields.io/badge/version-v0.5.0-6366F1?style=flat-square" alt="Version v0.5.0" />
   <img src="https://img.shields.io/badge/runtime-Bun_%3E%3D_1.3-18181B?style=flat-square&logo=bun" alt="Bun >= 1.3" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript Strict" />
   <img src="https://img.shields.io/badge/MCP-27_Tools-10B981?style=flat-square" alt="MCP 27 Tools" />
@@ -114,7 +114,7 @@ super-work do "Refactor auth middleware into composable guards" --preview
 super-work do "Fix dark-mode contrast in Settings header" --wait
 
 # Attach work to a versioned release milestone
-super-work do "Add CSV export to telemetry digest" --milestone v0.5.0
+super-work do "Add CSV export to telemetry digest" --milestone v0.5.1
 ```
 
 ---

@@ -4,7 +4,7 @@
 
 # `super-work` 架构设计与核心契约
 
-基于 DeepSeek Harness 团队《*Super-agent 设计探索：迈向更自主的 Agent 系统*》的核心思想，本文档定义 `super-work`（`v0.4.0` 基线 / `v0.5.0-dev`）的双基座总体拓扑、工单阶段状态机、八大核心契约与里程碑演进脉络。
+基于 DeepSeek Harness 团队《*Super-agent 设计探索：迈向更自主的 Agent 系统*》的核心思想，本文档定义 `super-work`（`v0.5.0`）的双基座总体拓扑、工单阶段状态机、八大核心契约与里程碑演进脉络。
 
 > **核心设计公理**：AI 辅助研发的主要瓶颈是**人类的注意力带宽**而非单轮模型推理能力。`super-work` 将常驻轻量的分诊监督控制面与沙箱隔离的编码执行面彻底解耦，所有外部写副作用均须通过确定性质量门禁与幂等的 `Transactional Outbox` 受控释放。
 
@@ -185,4 +185,4 @@ stateDiagram-v2
 - **`v0.2.0`（智能探针、自举金丝雀、投机合并列车与里程碑波次）**：上线两层只读代码探针 `ReadOnlyRepoProber`、Smart Intake 智能路由、`BunSelfHostRunner` Boot Canary 自举热重载（失败自动 Revert）、并行投机 `MergeTrain`、指标驱动 `GoalCampaign`、多需求拓扑波次 `Milestone` 无损 Squash 发版、Playbook 噪声卫生审计，以及 15m/24h 分级熔断与自适应 Watchdog 2.0（**27 个原生 MCP 工具**）。
 - **`v0.3.0`（Super-Agent 指挥舱、12 款平级 CLI + API 模型池与多项目 GitLab）**：重塑消费级三空间 Web 指挥舱（`受控 / 智能 / 全权` 授权拨盘与 `批准 / 回答 / 解除阻塞` 三动词收件箱）、12 款内置主流编码 CLI 与 HTTP API 平级 `ModelProfile` 模型池（支持 `/models` 实时发现与按次中转注入）、`LiveEventBuffer` SSE 断线重放、多项目胶囊栏与自建私有 GitLab 共享连接。
 - **`v0.4.0`（富上下文、并发门禁盲审、对话式先对齐、真机预览 2.0 与 Skills/只读 MCP 桥）**：落地多模态截图/`@文件`/Issue·PR·MR 富上下文直投、预热工作树池（`< 100 ms` 认领）+ 门禁与异构盲审 `Promise.all` 并发冲刺、按仓模型白名单合规锁与实战胜率榜单、GitHub/GitLab 行级评审全双工跟单、1–3 轮渐进式「先对齐」规格工作台、零配置真机预览舱（Before/After 像素对比 + 红框标注重修），以及 `SKILL.md` 按需挂载与外部只读 Worker MCP 桥。
-- **`v0.5.0-dev`（当前主干待发 —— 跨仓全栈联动、掌上指挥舱 PWA 与免公网双向 IM）**：新增「全部项目」直投与命名「全栈项目组（`WorkspaceGroup`）」双模式跨仓编排（`@repo:path` 跨仓检索、契约先行并发编码 + 漂移自动对账、双工作树端口桥接真机联调、单张跨仓总签收卡、Companion PR/MR 互链与按逆序一键整组原子回滚）；原生内置飞书 `pbbp2` 长连接、Telegram 长轮询与 Slack Socket Mode 免公网双向 IM（强制发送者白名单、引用回复上下文路由、三节点高信噪比截图推卡），以及一次性 SVG 二维码配对、本机零打扰 / 非回环强鉴权、`:4318` 单端口预览反向代理与手机底部大拇指导航 PWA。
+- **`v0.5.0`（跨仓全栈联动、掌上指挥舱 PWA 与免公网双向 IM）**：新增「全部项目」直投与命名「全栈项目组（`WorkspaceGroup`）」双模式跨仓编排（`@repo:path` 跨仓检索、契约先行并发编码 + 漂移自动对账、双工作树端口桥接真机联调、单张跨仓总签收卡、Companion PR/MR 互链与按逆序一键整组原子回滚）；原生内置飞书 `pbbp2` 长连接、Telegram 长轮询与 Slack Socket Mode 免公网双向 IM（强制发送者白名单、引用回复上下文路由、三节点高信噪比截图推卡），以及一次性 SVG 二维码配对、本机零打扰 / 非回环强鉴权、`:4318` 单端口预览反向代理与手机底部大拇指导航 PWA。
